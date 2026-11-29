@@ -679,12 +679,16 @@ if prompt := st.chat_input("Ask KAI anything..."):
             for msg in st.session_state.messages[:-1]:
                 role = "user" if msg["role"] == "user" else "model"
                 clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
-                formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
+                if clean_content and clean_content.strip():
+                    formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
+            # Gemini 3 chat history cannot end with a "model" turn
+            while formatted_history and formatted_history[-1]["role"] == "model":
+                formatted_history.pop()
                 
             chat = client.chats.create(
-                model="gemini-2.5-flash",
+                model="gemini-3.8-flash",
                 history=formatted_history,
-                config={"system_instruction": ultra_strict_system_prompt, "temperature": 0.7}
+                config={"system_instruction": ultra_strict_system_prompt}
             )
             
             response = chat.send_message_stream(api_content)
