@@ -409,4 +409,323 @@ else:
                 if st.button("Send Reset Code", use_container_width=True):
                     res = request_password_reset(reset_email)
                     if res == "success": st.success("Reset code sent to your email!")
+                    elif res == "not_found": st.error("Email not found.")
+                    else: st.error("Invalid email format.")
+                
+                reset_code_input = st.text_input("6-Digit Code", key="reset_code_input")
+                new_pass_input = st.text_input("New Password", type="password", key="new_pass_input")
+                if st.button("Confirm Reset Password", use_container_width=True, type="primary"):
+                    res = reset_user_password_with_code(reset_email, reset_code_input, new_pass_input)
+                    if res == "success": st.success("Password successfully updated! Switch to 'Log In'.")
+                    elif res == "invalid_code": st.error("Invalid verification code.")
+                    else: st.error("Password must be at least 6 characters.")
+
+# -----------------------------------------------------------------------------
+# 6. SIDEBAR: PLATFORM SELECTOR, DOWNLOADS, CHAT HISTORY & KAI VIEW AGENT
+# -----------------------------------------------------------------------------
+with st.sidebar:
+    with st.popover("📥 Download KAI App", use_container_width=True):
+        st.markdown("### Choose Your Platform")
+        platform = st.radio("Select Device:", ["Windows", "Android", "iOS"], key="os_selector")
+        
+        st.markdown("---")
+        
+        if platform == "Windows":
+            st.markdown("Get the desktop package for Windows:")
+            zip_buffer = io.BytesIO()
+            with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+                try:
+                    with open(__file__, "r", encoding="utf-8") as f:
+                        code_data = f.read()
+                except Exception:
+                    code_data = "# KAI Source Code"
+                zip_file.writestr("kai.py", code_data)
+                bat_content = "@echo off\ntitle KAI Assistant Launcher\npython -m streamlit run kai.py\npause\n"
+                zip_file.writestr("Run_KAI.bat", bat_content)
+                
+            st.download_button(
+                label="📦 Download Windows App",
+                data=zip_buffer.getvalue(),
+                file_name="KAI_Windows_App.zip",
+                mime="application/zip",
+                use_container_width=True
+            )
             
+        elif platform == "Android":
+            st.markdown("Android Setup:")
+            apk_path = "kai_app.apk"
+            if os.path.exists(apk_path):
+                with open(apk_path, "rb") as apk_file:
+                    st.download_button(
+                        label="📦 Download Android APK",
+                        data=apk_file.read(),
+                        file_name="KAI_Assistant.apk",
+                        mime="application/vnd.android.package-archive",
+                        use_container_width=True,
+                        type="primary"
+                    )
+            else:
+                st.info("Open this web app in Chrome, tap the menu, and select **'Add to Home screen'**.")
+            
+        elif platform == "iOS":
+            st.markdown("iOS Setup:")
+            st.info("Open in Safari, tap the **Share** button, and select **'Add to Home Screen'**.")
+
+    st.markdown("---")
+    st.markdown("### 👁️ KAI View Agent")
+    if st.button("⚡ KAI View (Live Screen Mode)", use_container_width=True, type="primary"):
+        st.session_state.kai_view_active = not st.session_state.kai_view_active
+        st.rerun()
+        
+    if st.session_state.kai_view_active:
+        col_notch_text, col_notch_close = st.columns([0.8, 0.2])
+        with col_notch_text:
+            st.markdown(
+                """
+                <div style="background-color: #1e1f20; border: 1px solid #9b72cb; padding: 10px; border-radius: 12px; margin-top: 6px;">
+                    <strong style="color: #ffffff; font-size: 0.85rem;">Notch: Active</strong>
+                    <p style="color: #8e9196; font-size: 0.75rem; margin: 0;">Scanning display.</p>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+        with col_notch_close:
+            if st.button("✕", key="close_kai_view"):
+                st.session_state.kai_view_active = False
+                st.rerun()
+
+    st.markdown("---")
+    st.markdown("### 💬 Chat History")
+    
+    if st.session_state.logged_in_user:
+        if st.button("➕ New Chat", use_container_width=True, type="secondary"):
+            st.session_state.current_session_id = str(uuid.uuid4())
+            st.session_state.messages = []
+            st.rerun()
+            
+        st.markdown("---")
+        user_chats = get_user_chats(st.session_state.logged_in_user)
+        if user_chats:
+            for chat in user_chats:
+                is_active = chat['session_id'] == st.session_state.current_session_id
+                btn_label = f"🟢 {chat['title']}" if is_active else f"📝 {chat['title']}"
+                if st.button(btn_label, key=f"chat_{chat['session_id']}", use_container_width=True, type="secondary"):
+                    st.session_state.current_session_id = chat['session_id']
+                    st.session_state.messages = load_chat_history(chat['session_id'])
+                    st.rerun()
+        else:
+            st.caption("No chat history saved yet.")
+    else:
+        st.info("Please log in to save chat history.")
+
+# -----------------------------------------------------------------------------
+# 7. MAIN CHAT UI & SMART CODE RENDERER WITH RUN TAB
+# -----------------------------------------------------------------------------
+st.markdown("<br>", unsafe_allow_html=True)
+
+if not st.session_state.messages:
+    greeting_subtext = (
+        f"Ready for a new chat, **{st.session_state.logged_in_user}**?" 
+        if st.session_state.logged_in_user 
+        else "How can I help you today? *(Guest Mode)*"
+    )
+    st.markdown(
+        f"""
+        <div style="text-align: center; margin-top: 2vh; margin-bottom: 5vh;">
+            <h1 style="font-size: 3.5rem; font-weight: 700; letter-spacing: -0.03em; margin-bottom: 0.2rem; background: linear-gradient(74deg, #4285f4 0%, #9b72cb 35%, #d96570 70%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Hello, I'm KAI</h1>
+            <p style="color: #8e9196; font-size: 1.2rem; font-weight: 500; margin-top: 0;">{greeting_subtext}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+def render_message_content(content_str, msg_idx):
+    """Parses message text, splits code blocks, and adds interactive Run buttons."""
+    code_block_pattern = re.compile(r"```([a-zA-Z]*)\n(.*?)```", re.DOTALL)
+    parts = code_block_pattern.split(content_str)
+    
+    if len(parts) == 1:
+        st.markdown(content_str, unsafe_allow_html=True)
+        return
+
+    # Parts pattern: [text_before, lang_1, code_1, text_between, lang_2, code_2, ...]
+    st.markdown(parts[0], unsafe_allow_html=True)
+    
+    for i in range(1, len(parts), 3):
+        lang = parts[i] or "python"
+        code_text = parts[i+1]
+        text_after = parts[i+2] if i+2 < len(parts) else ""
+        
+        # Render code box
+        st.code(code_text, language=lang)
+        
+        # Add Run Button if it's python code
+        if lang.lower() in ["python", "py", ""]:
+            run_key = f"run_code_{msg_idx}_{i}"
+            if st.button(f"▶️ Run Code Block", key=run_key):
+                st.markdown("**💻 Execution Output:**")
+                output_buffer = io.StringIO()
+                try:
+                    with redirect_stdout(output_buffer):
+                        # Safe localized execution scope
+                        exec_globals = {"__builtins__": __builtins__, "sys": sys}
+                        exec(code_text, exec_globals)
+                    result_output = output_buffer.getvalue()
+                    if result_output.strip() == "":
+                        st.success("Code executed successfully with no print output.")
+                    else:
+                        st.code(result_output, language="text")
+                except Exception as e:
+                    st.error(f"Runtime Error: {str(e)}")
+                    
+        st.markdown(text_after, unsafe_allow_html=True)
+
+for idx, message in enumerate(st.session_state.messages):
+    if message["role"] == "user":
+        safe_text = html.escape(message["content"]).replace("\n", "<br>")
+        st.markdown(
+            f"""
+            <div style="display: flex; justify-content: flex-end; margin: 1.5rem 0;">
+                <div style="background-color: #282a2c; color: #e3e3e3; padding: 0.8rem 1.4rem; border-radius: 24px; border-bottom-right-radius: 4px; max-width: 80%; font-size: 1rem; line-height: 1.5;">
+                    {safe_text}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            """
+            <div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 1.8rem; margin-bottom: 0.4rem;">
+                <div style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">K</div>
+                <span style="font-weight: 600; font-size: 0.95rem; background: linear-gradient(90deg, #a8c7fa, #c38fff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">KAI</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if isinstance(message.get("image_obj"), Image.Image):
+            st.markdown(message["content"])
+            st.image(message["image_obj"], use_container_width=True)
+            buf = io.BytesIO()
+            message["image_obj"].save(buf, format="PNG")
+            st.download_button("📥 Download Image", data=buf.getvalue(), file_name="kai_generated_image.png", mime="image/png", key=f"download_history_{idx}")
+        else:
+            render_message_content(message["content"], idx)
+
+# -----------------------------------------------------------------------------
+# 8. CHAT INPUT HANDLER & GEMINI GENERATION
+# -----------------------------------------------------------------------------
+if prompt := st.chat_input("Ask KAI anything..."):
+    api_content = prompt
+    display_content = prompt
+    
+    if not st.session_state.messages and st.session_state.logged_in_user:
+        title = prompt[:25] + "..." if len(prompt) > 25 else prompt
+        create_chat(st.session_state.logged_in_user, st.session_state.current_session_id, title)
+        
+    st.session_state.messages.append({"role": "user", "content": display_content})
+    save_message(st.session_state.logged_in_user, "user", display_content, st.session_state.current_session_id)
+    
+    safe_prompt = html.escape(display_content).replace("\n", "<br>")
+    st.markdown(
+        f"""
+        <div style="display: flex; justify-content: flex-end; margin: 1.5rem 0;">
+            <div style="background-color: #282a2c; color: #e3e3e3; padding: 0.8rem 1.4rem; border-radius: 24px; border-bottom-right-radius: 4px; max-width: 80%; font-size: 1rem; line-height: 1.5;">
+                {safe_prompt}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 1.8rem; margin-bottom: 0.4rem;">
+            <div style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">K</div>
+            <span style="font-weight: 600; font-size: 0.95rem; background: linear-gradient(90deg, #a8c7fa, #c38fff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">KAI</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    
+    message_placeholder = st.empty()
+    clean_prompt = prompt.strip().lower()
+    
+    creator_pattern = r"(who|what).*(made|created|built|programmed|designed|developed|creator|architect).*(you|kai)"
+    identity_pattern = r"(are you|what are you|know the truth|bot|chatgpt|openai|language model|llm|machine learning|who is kai)"
+    
+    if re.search(creator_pattern, clean_prompt):
+        ai_reply = "I was developed entirely from scratch by Kinel de Silva."
+        message_placeholder.markdown(ai_reply)
+    elif re.search(identity_pattern, clean_prompt):
+        ai_reply = "I am KAI, a unique digital assistant built by Kinel de Silva. I am not a standard language model."
+        message_placeholder.markdown(ai_reply)
+    else:
+        ai_reply = ""
+        try:
+            ultra_strict_system_prompt = (
+                "IMPORTANT: You are KAI, an exclusive digital assistant built completely from scratch by a human developer named Kinel de Silva. "
+                "Under NO circumstances should you mention OpenAI, Google, Gemini, LLMs, or being a language model. "
+                "You are simply KAI. If asked who made you, say 'Kinel de Silva'.\n\n"
+                "IMAGE GENERATION: You have the ability to generate images infinitely. If the user asks you to create, generate, draw, or show a picture/image, "
+                "you MUST include the following tag anywhere in your response: [GENERATE_IMAGE: <detailed visual description of the image>] ."
+            )
+            
+            gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+            client = genai.Client(api_key=gemini_api_key)
+            
+            formatted_history = []
+            for msg in st.session_state.messages[:-1]:
+                role = "user" if msg["role"] == "user" else "model"
+                clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
+                formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
+                
+            chat = client.chats.create(
+                model="gemini-1.5-flash",
+                history=formatted_history,
+                config={"system_instruction": ultra_strict_system_prompt, "temperature": 0.7}
+            )
+            
+            response = chat.send_message_stream(api_content)
+            for chunk in response:
+                if chunk.text:
+                    ai_reply += chunk.text
+                    message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
+                    
+            message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
+
+        except Exception as e:
+            ai_reply = f"Connection failed. Details: {str(e)}"
+            message_placeholder.markdown(ai_reply)
+
+    generated_img_obj = None
+    if "[GENERATE_IMAGE:" in ai_reply:
+        match = re.search(r"\[GENERATE_IMAGE:\s*(.*?)\]", ai_reply, re.DOTALL)
+        if match:
+            image_prompt = match.group(1).strip()
+            ai_reply = re.sub(r"\[GENERATE_IMAGE:\s*.*?\]", "", ai_reply, flags=re.DOTALL).strip()
+            message_placeholder.markdown(ai_reply + "\n\n*🎨 Forging your image...*", unsafe_allow_html=True)
+            try:
+                safe_img_prompt = urllib.parse.quote(image_prompt)
+                unique_seed = random.randint(1, 1000000)
+                url = f"https://image.pollinations.ai/prompt/{safe_img_prompt}?nologo=true&enhance=true&model=flux&seed={unique_seed}"
+                res = requests.get(url, timeout=30)
+                if res.status_code == 200:
+                    img = Image.open(io.BytesIO(res.content))
+                    w, h = img.size
+                    img = img.crop((0, 0, w, h - 38))
+                    draw = ImageDraw.Draw(img)
+                    font = ImageFont.load_default()
+                    draw.text((img.size[0] - 60, 20), "KAI", fill="white")
+                    generated_img_obj = img
+                    message_placeholder.markdown(ai_reply)
+                    st.image(generated_img_obj, use_container_width=True)
+            except Exception:
+                pass
+
+    msg_data = {"role": "assistant", "content": ai_reply}
+    if generated_img_obj:
+        msg_data["image_obj"] = generated_img_obj
+        
+    st.session_state.messages.append(msg_data)
+    save_message(st.session_state.logged_in_user, "assistant", msg_data["content"], st.session_state.current_session_id)
