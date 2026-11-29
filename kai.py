@@ -100,7 +100,7 @@ def send_kai_email(to_email, subject, html_body):
 def send_welcome_email(to_email):
     subject = "Welcome to KAI — Your Digital Assistant"
     html_body = f"""
-    <div style="background-color: #131314; color: #e3e3e3; padding: 30px; font-family: 'Segoe UI', sans-serif; border-radius: 12px;">
+    <div style="background-color: #131314; color: #e3e3e3; padding: 30px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; border-radius: 12px;">
         <div style="text-align: center; margin-bottom: 20px;">
             <h1 style="background: linear-gradient(74deg, #4285f4 0%, #9b72cb 35%, #d96570 70%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 2.5rem; margin: 0;">KAI</h1>
             <p style="color: #8e9196; font-size: 1rem;">Exclusive Digital Assistant</p>
@@ -108,7 +108,7 @@ def send_welcome_email(to_email):
         <div style="background-color: #1e1f20; padding: 25px; border-radius: 12px; border: 1px solid #333537;">
             <h2 style="color: #ffffff; margin-top: 0;">Welcome aboard!</h2>
             <p>Hello <code>{to_email}</code>,</p>
-            <p>Your account has been successfully created. You now have full access to high-speed text reasoning and live code execution.</p>
+            <p>Your account has been successfully created. You now have full access to high-speed text reasoning, custom watermarked image generation, live code execution, and secure cloud memory.</p>
             <p style="margin-top: 25px; color: #8e9196; font-size: 0.9rem;">Developed by Kinel de Silva.</p>
         </div>
     </div>
@@ -123,6 +123,7 @@ def send_login_notification_email(to_email):
             <h2 style="color: #4285f4; margin-top: 0;">Successful Login Notification</h2>
             <p>Hello <code>{to_email}</code>,</p>
             <p>We detected a successful login to your KAI account.</p>
+            <p style="color: #8e9196; font-size: 0.85rem; margin-top: 20px;">If this was you, no action is needed.</p>
         </div>
     </div>
     """
@@ -134,10 +135,12 @@ def send_password_reset_email(to_email, reset_code):
     <div style="background-color: #131314; color: #e3e3e3; padding: 30px; font-family: 'Segoe UI', sans-serif; border-radius: 12px;">
         <div style="background-color: #1e1f20; padding: 25px; border-radius: 12px; border: 1px solid #333537;">
             <h2 style="color: #d96570; margin-top: 0;">Password Reset Code</h2>
+            <p>You requested a password reset for your KAI account (<code>{to_email}</code>).</p>
             <p>Your secure verification code is:</p>
-            <div style="background-color: #282a2c; padding: 15px; text-align: center; font-size: 1.8rem; font-weight: bold; color: #a8c7fa; border-radius: 8px; margin: 20px 0;">
+            <div style="background-color: #282a2c; padding: 15px; text-align: center; font-size: 1.8rem; font-weight: bold; letter-spacing: 3px; color: #a8c7fa; border-radius: 8px; margin: 20px 0;">
                 {reset_code}
             </div>
+            <p style="color: #8e9196; font-size: 0.85rem;">If you did not request this, please ignore this email.</p>
         </div>
     </div>
     """
@@ -169,7 +172,7 @@ def verify_user(email, password):
         result = c.fetchone()
     if result:
         stored_hash, salt = result[0], result[1]
-        if salt is None: return False 
+        if salt is None: return False
         computed_hash, _ = hash_password(password, salt)
         if stored_hash == computed_hash: return True
     return False
@@ -453,6 +456,7 @@ with st.sidebar:
             
         elif platform == "Android":
             st.markdown("Android Setup:")
+            st.markdown("Download the official KAI Android app package directly to your device.")
             apk_path = "kai_app.apk"
             if os.path.exists(apk_path):
                 with open(apk_path, "rb") as apk_file:
@@ -465,7 +469,8 @@ with st.sidebar:
                         type="primary"
                     )
             else:
-                st.info("Open this web app in Chrome, tap the menu, and select **'Add to Home screen'**.")
+                st.error("⚠️ APK file not found on the server.")
+                st.caption("Place 'kai_app.apk' in your repository root folder.")
             
         elif platform == "iOS":
             st.markdown("iOS Setup:")
@@ -527,7 +532,7 @@ if not st.session_state.messages:
     greeting_subtext = (
         f"Ready for a new chat, **{st.session_state.logged_in_user}**?" 
         if st.session_state.logged_in_user 
-        else "How can I help you today? *(Guest Mode)*"
+        else "How can I help you today? *(Guest Mode - chats won't be saved)*"
     )
     st.markdown(
         f"""
@@ -548,7 +553,6 @@ def render_message_content(content_str, msg_idx):
         st.markdown(content_str, unsafe_allow_html=True)
         return
 
-    # Parts pattern: [text_before, lang_1, code_1, text_between, lang_2, code_2, ...]
     st.markdown(parts[0], unsafe_allow_html=True)
     
     for i in range(1, len(parts), 3):
@@ -556,18 +560,15 @@ def render_message_content(content_str, msg_idx):
         code_text = parts[i+1]
         text_after = parts[i+2] if i+2 < len(parts) else ""
         
-        # Render code box
         st.code(code_text, language=lang)
         
-        # Add Run Button if it's python code
         if lang.lower() in ["python", "py", ""]:
             run_key = f"run_code_{msg_idx}_{i}"
-            if st.button(f"▶️ Run Code Block", key=run_key):
+            if st.button("▶️ Run Code Block", key=run_key):
                 st.markdown("**💻 Execution Output:**")
                 output_buffer = io.StringIO()
                 try:
                     with redirect_stdout(output_buffer):
-                        # Safe localized execution scope
                         exec_globals = {"__builtins__": __builtins__, "sys": sys}
                         exec(code_text, exec_globals)
                     result_output = output_buffer.getvalue()
@@ -681,7 +682,7 @@ if prompt := st.chat_input("Ask KAI anything..."):
                 formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
                 
             chat = client.chats.create(
-                model="gemini-1.5-flash",
+                model="gemini-2.5-flash",
                 history=formatted_history,
                 config={"system_instruction": ultra_strict_system_prompt, "temperature": 0.7}
             )
@@ -722,6 +723,17 @@ if prompt := st.chat_input("Ask KAI anything..."):
                     st.image(generated_img_obj, use_container_width=True)
             except Exception:
                 pass
+
+    check_reply = ai_reply.lower().replace("’", "'")
+    forbidden_identities = [
+        "an ai language model", "a language model", "created by openai",
+        "developed by openai", "built by openai", "made by openai",
+        "created by ai", "made by an ai", "i'm an ai", "i am an ai",
+        "as an ai", "as a language model", "google", "gemini"
+    ]
+    if any(bad_phrase in check_reply for bad_phrase in forbidden_identities):
+        pattern = re.compile('|'.join(re.escape(phrase) for phrase in forbidden_identities), re.IGNORECASE)
+        ai_reply = pattern.sub("a digital assistant", ai_reply)
 
     msg_data = {"role": "assistant", "content": ai_reply}
     if generated_img_obj:
