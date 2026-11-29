@@ -14,6 +14,7 @@ import requests
 import smtplib
 import zipfile
 import sys
+import time
 from contextlib import redirect_stdout
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -614,7 +615,7 @@ for idx, message in enumerate(st.session_state.messages):
             render_message_content(message["content"], idx)
 
 # -----------------------------------------------------------------------------
-# 8. CHAT INPUT HANDLER & GEMINI GENERATION
+# 8. CHAT INPUT HANDLER & GEMINI GENERATION WITH AUTOMATIC FALLBACK
 # -----------------------------------------------------------------------------
 if prompt := st.chat_input("Ask KAI anything..."):
     api_content = prompt
@@ -663,44 +664,58 @@ if prompt := st.chat_input("Ask KAI anything..."):
         message_placeholder.markdown(ai_reply)
     else:
         ai_reply = ""
-        try:
-            ultra_strict_system_prompt = (
-                "IMPORTANT: You are KAI, an exclusive digital assistant built completely from scratch by a human developer named Kinel de Silva. "
-                "Under NO circumstances should you mention OpenAI, Google, Gemini, LLMs, or being a language model. "
-                "You are simply KAI. If asked who made you, say 'Kinel de Silva'.\n\n"
-                "IMAGE GENERATION: You have the ability to generate images infinitely. If the user asks you to create, generate, draw, or show a picture/image, "
-                "you MUST include the following tag anywhere in your response: [GENERATE_IMAGE: <detailed visual description of the image>] ."
-            )
+        ultra_strict_system_prompt = (
+            "IMPORTANT: You are KAI, an exclusive digital assistant built completely from scratch by a human developer named Kinel de Silva. "
+            "Under NO circumstances should you mention OpenAI, Google, Gemini, LLMs, or being a language model. "
+            "You are simply KAI. If asked who made you, say 'Kinel de Silva'.\n\n"
+            "IMAGE GENERATION: You have the ability to generate images infinitely. If the user asks you to create, generate, draw, or show a picture/image, "
+            "you MUST include the following tag anywhere in your response: [GENERATE_IMAGE: <detailed visual description of the image>] ."
+        )
+        
+        gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+        client = genai.Client(api_key=gemini_api_key)
+        
+        formatted_history = []
+        for msg in st.session_state.messages[:-1]:
+            role = "user" if msg["role"] == "user" else "model"
+            clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
+            if clean_content and clean_content.strip():
+                formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
+        while formatted_history and formatted_history[-1]["role"] == "model":
+            formatted_history.pop()
             
-            gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
-            client = genai.Client(api_key=gemini_api_key)
-            
-            formatted_history = []
-            for msg in st.session_state.messages[:-1]:
-                role = "user" if msg["role"] == "user" else "model"
-                clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
-                if clean_content and clean_content.strip():
-                    formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
-            # Gemini 3 chat history cannot end with a "model" turn
-            while formatted_history and formatted_history[-1]["role"] == "model":
-                formatted_history.pop()
+        fallback_models = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.5-flash"]
+        success = False
+        last_error = ""
+        
+        for model_name in fallback_models:
+            try:
+                ai_reply = ""
+                chat = client.chats.create(
+                    model=model_name,
+                    history=formatted_history,
+                    config={"system_instruction": ultra_strict_system_prompt}
+                )
                 
-            chat = client.chats.create(
-                model="gemini-3.8-flash",
-                history=formatted_history,
-                config={"system_instruction": ultra_strict_system_prompt}
-            )
-            
-            response = chat.send_message_stream(api_content)
-            for chunk in response:
-                if chunk.text:
-                    ai_reply += chunk.text
-                    message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
+                response = chat.send_message_stream(api_content)
+                for chunk in response:
+                    if chunk.text:
+                        ai_reply += chunk.text
+                        message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
+                        
+                message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
+                success = True
+                break
+            except Exception as e:
+                last_error = str(e)
+                if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error or "404" in last_error:
+                    time.sleep(0.5)
+                    continue
+                else:
+                    break
                     
-            message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
-
-        except Exception as e:
-            ai_reply = f"Connection failed. Details: {str(e)}"
+        if not success:
+            ai_reply = f"Connection failed. Details: {last_error}"
             message_placeholder.markdown(ai_reply)
 
     generated_img_obj = None
