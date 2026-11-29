@@ -615,8 +615,36 @@ for idx, message in enumerate(st.session_state.messages):
             render_message_content(message["content"], idx)
 
 # -----------------------------------------------------------------------------
-# 8. CHAT INPUT HANDLER & GEMINI GENERATION WITH AUTOMATIC FALLBACK
+# 8. RESILIENT GEMINI GENERATION ENGINE (BACKOFF + AUTO-DISCOVERY)
 # -----------------------------------------------------------------------------
+def get_available_gemini_models(client):
+    """Builds a prioritized model list including dynamically discovered models on the API key."""
+    priority_models = [
+        "gemini-3.8-flash",
+        "gemini-3.8-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.0-flash",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-flash-latest"
+    ]
+    try:
+        discovered = []
+        for m in client.models.list():
+            name = getattr(m, "name", "")
+            if name.startswith("models/"):
+                name = name.replace("models/", "", 1)
+            methods = getattr(m, "supported_generation_methods", None) or getattr(m, "supported_actions", None) or []
+            if "gemini" in name.lower() and "embedding" not in name.lower() and "imagen" not in name.lower():
+                if not methods or any("generateContent" in str(act) for act in methods):
+                    discovered.append(name)
+        for d in discovered:
+            if d not in priority_models:
+                priority_models.append(d)
+    except Exception:
+        pass
+    return priority_models
+
 if prompt := st.chat_input("Ask KAI anything..."):
     api_content = prompt
     display_content = prompt
@@ -673,50 +701,71 @@ if prompt := st.chat_input("Ask KAI anything..."):
         )
         
         gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
-        client = genai.Client(api_key=gemini_api_key)
-        
-        formatted_history = []
-        for msg in st.session_state.messages[:-1]:
-            role = "user" if msg["role"] == "user" else "model"
-            clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
-            if clean_content and clean_content.strip():
-                formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
-        while formatted_history and formatted_history[-1]["role"] == "model":
-            formatted_history.pop()
+        if not gemini_api_key:
+            ai_reply = "Missing GEMINI_API_KEY in Streamlit Secrets."
+            message_placeholder.markdown(ai_reply)
+        else:
+            client = genai.Client(api_key=gemini_api_key)
             
-        fallback_models = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.5-flash"]
-        success = False
-        last_error = ""
-        
-        for model_name in fallback_models:
-            try:
-                ai_reply = ""
-                chat = client.chats.create(
-                    model=model_name,
-                    history=formatted_history,
-                    config={"system_instruction": ultra_strict_system_prompt}
-                )
+            formatted_history = []
+            for msg in st.session_state.messages[:-1]:
+                role = "user" if msg["role"] == "user" else "model"
+                clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
+                if clean_content and clean_content.strip():
+                    formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
+            while formatted_history and formatted_history[-1]["role"] == "model":
+                formatted_history.pop()
                 
-                response = chat.send_message_stream(api_content)
-                for chunk in response:
-                    if chunk.text:
-                        ai_reply += chunk.text
-                        message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
+            candidate_models = get_available_gemini_models(client)
+            success = False
+            last_error = ""
+            
+            for model_name in candidate_models:
+                # Up to 2 attempts per model (attempt 0: stream, attempt 1: non-stream after backoff)
+                for attempt in range(2):
+                    try:
+                        ai_reply = ""
+                        chat = client.chats.create(
+                            model=model_name,
+                            history=formatted_history,
+                            config={"system_instruction": ultra_strict_system_prompt}
+                        )
                         
-                message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
-                success = True
-                break
-            except Exception as e:
-                last_error = str(e)
-                if "503" in last_error or "UNAVAILABLE" in last_error or "429" in last_error or "404" in last_error:
-                    time.sleep(0.5)
-                    continue
-                else:
+                        if attempt == 0:
+                            response = chat.send_message_stream(api_content)
+                            for chunk in response:
+                                if chunk.text:
+                                    ai_reply += chunk.text
+                                    message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
+                        else:
+                            message_placeholder.markdown("*⏳ Switching channel, one moment...*", unsafe_allow_html=True)
+                            response = chat.send_message(api_content)
+                            ai_reply = response.text or ""
+                            
+                        if ai_reply.strip():
+                            message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
+                            success = True
+                            break
+                    except Exception as e:
+                        last_error = str(e)
+                        transient_errors = ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "500", "INTERNAL", "overloaded", "high demand")
+                        not_found_errors = ("404", "NOT_FOUND", "not found", "not supported")
+                        
+                        if any(code in last_error for code in not_found_errors):
+                            # Model doesn't exist for this key -> skip immediately to next model
+                            break
+                        elif any(code in last_error for code in transient_errors):
+                            # Server busy -> wait briefly, then retry non-streaming or move to next model
+                            time.sleep(1.5 * (attempt + 1))
+                            continue
+                        else:
+                            break
+                if success:
                     break
                     
-        if not success:
-            ai_reply = f"Connection failed. Details: {last_error}"
-            message_placeholder.markdown(ai_reply)
+            if not success:
+                ai_reply = f"All AI channels are temporarily busy. Please try again in a few seconds. (Details: {last_error})"
+                message_placeholder.markdown(ai_reply)
 
     generated_img_obj = None
     if "[GENERATE_IMAGE:" in ai_reply:
