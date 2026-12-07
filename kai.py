@@ -14,7 +14,6 @@ import requests
 import smtplib
 import zipfile
 import sys
-import time
 from contextlib import redirect_stdout
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -32,33 +31,36 @@ def get_db_connection():
     return sqlite3.connect(DB_PATH, timeout=10.0)
 
 def init_db():
-    with get_db_connection() as conn:
-        c = conn.cursor()
-        c.execute('''CREATE TABLE IF NOT EXISTS users 
-                     (email TEXT PRIMARY KEY, password_hash TEXT, salt TEXT, verified INTEGER DEFAULT 1, reset_code TEXT)''')
-        
-        c.execute('''CREATE TABLE IF NOT EXISTS chats
-                     (session_id TEXT PRIMARY KEY, email TEXT, title TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
-        
-        c.execute('''CREATE TABLE IF NOT EXISTS messages 
-                     (id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                     email TEXT, role TEXT, content TEXT, session_id TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)''')
-        
-        c.execute("PRAGMA table_info(users)")
-        user_cols = [info[1] for info in c.fetchall()]
-        if 'salt' not in user_cols:
-            c.execute("ALTER TABLE users ADD COLUMN salt TEXT")
-        if 'verified' not in user_cols:
-            c.execute("ALTER TABLE users ADD COLUMN verified INTEGER DEFAULT 1")
-        if 'reset_code' not in user_cols:
-            c.execute("ALTER TABLE users ADD COLUMN reset_code TEXT")
+    try:
+        with get_db_connection() as conn:
+            c = conn.cursor()
+            c.execute('''CREATE TABLE IF NOT EXISTS users 
+                         (email TEXT PRIMARY KEY, password_hash TEXT, salt TEXT, verified INTEGER DEFAULT 1, reset_code TEXT)''')
             
-        c.execute("PRAGMA table_info(messages)")
-        if 'session_id' not in [info[1] for info in c.fetchall()]:
-            c.execute("ALTER TABLE messages ADD COLUMN session_id TEXT DEFAULT 'default'")
-            c.execute("INSERT OR IGNORE INTO chats (session_id, email, title) SELECT 'default', email, 'Legacy Chat' FROM users")
+            c.execute('''CREATE TABLE IF NOT EXISTS chats
+                         (session_id TEXT PRIMARY KEY, email TEXT, title TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)''')
             
-        conn.commit()
+            c.execute('''CREATE TABLE IF NOT EXISTS messages 
+                         (id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                         email TEXT, role TEXT, content TEXT, session_id TEXT, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP)''')
+            
+            c.execute("PRAGMA table_info(users)")
+            user_cols = [info[1] for info in c.fetchall()]
+            if 'salt' not in user_cols:
+                c.execute("ALTER TABLE users ADD COLUMN salt TEXT")
+            if 'verified' not in user_cols:
+                c.execute("ALTER TABLE users ADD COLUMN verified INTEGER DEFAULT 1")
+            if 'reset_code' not in user_cols:
+                c.execute("ALTER TABLE users ADD COLUMN reset_code TEXT")
+                
+            c.execute("PRAGMA table_info(messages)")
+            if 'session_id' not in [info[1] for info in c.fetchall()]:
+                c.execute("ALTER TABLE messages ADD COLUMN session_id TEXT DEFAULT 'default'")
+                c.execute("INSERT OR IGNORE INTO chats (session_id, email, title) SELECT 'default', email, 'Legacy Chat' FROM users")
+                
+            conn.commit()
+    except Exception as e:
+        st.error(f"Database init warning: {e}")
 
 init_db()
 
@@ -413,6 +415,4 @@ else:
                         st.error("Invalid email or password.")
                         
             with tab2:
-                signup_email = st.text_input("Email", key="signup_email", placeholder="name@example.com")
-                signup_pass = st.text_input("Password (≥ 6 chars)", type="password", key="signup_pass")
-        
+                signup_email = st.text
