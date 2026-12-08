@@ -423,7 +423,12 @@ else:
                             st.session_state.current_session_id = user_chats[0]['session_id']
                             st.session_state.messages = load_chat_history(st.session_state.current_session_id)
                         else:
-                                                    
+                                    st.session_state.current_session_id = str(uuid.uuid4())
+                            st.session_state.messages = []
+                        st.rerun()
+                    else:
+                        st.error("Invalid email or password.")
+                        
             with tab2:
                 signup_email = st.text_input("Email", key="signup_email", placeholder="name@example.com")
                 signup_pass = st.text_input("Password (≥ 6 chars)", type="password", key="signup_pass")
@@ -791,11 +796,10 @@ try:
         if generated_img_obj:
             msg_data["image_obj"] = generated_img_obj
             
-        st.session_state.messages.append(msg_data)
+            st.session_state.messages.append(msg_data)
         save_message(st.session_state.logged_in_user, "assistant", msg_data["content"], st.session_state.current_session_id)
 
 except Exception as app_err:
     st.error("App Render Error:")
     st.code(traceback.format_exc(), language="python")
-            
-        
+    
