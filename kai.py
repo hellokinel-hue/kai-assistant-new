@@ -1,6 +1,7 @@
 import re
 import urllib.parse
 import streamlit as st
+import streamlit.components.v1 as components
 import sqlite3
 import hashlib
 import os
@@ -555,56 +556,63 @@ with st.sidebar:
         st.info("Please log in to save chat history.")
 
 # -----------------------------------------------------------------------------
-# 7. MAIN CHAT UI & SMART CODE RENDERER WITH RUN TAB
+# 7. MAIN CHAT UI & SMART CODE RENDERER WITH RUN BUTTONS
 # -----------------------------------------------------------------------------
-def render_kai_header(placeholder=None, loading=False):
-    status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
-    header_html = f"""
-    <div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 1.8rem; margin-bottom: 0.4rem;">
-        <div style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">K</div>
-        <span style="font-weight: 600; font-size: 0.95rem; background: linear-gradient(90deg, #a8c7fa, #c38fff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">KAI</span>
-        {status_html}
-    </div>
-    """
-    if placeholder is not None:
-        placeholder.markdown(header_html, unsafe_allow_html=True)
-    else:
-        st.markdown(header_html, unsafe_allow_html=True)
-
-def render_message_content(content_str, msg_idx):
-    code_block_pattern = re.compile(r"```([a-zA-Z]*)\n(.*?)```", re.DOTALL)
-    parts = code_block_pattern.split(content_str)
-
-    if len(parts) == 1:
-        st.markdown(content_str, unsafe_allow_html=True)
-        return
-
-    if parts[0].strip():
-        st.markdown(parts[0], unsafe_allow_html=True)
-
-    for i in range(1, len(parts), 3):
-        lang = (parts[i] or "python").strip().lower()
-        code_text = parts[i + 1]
-        text_after = parts[i + 2] if i + 2 < len(parts) else ""
-
-        st.code(code_text, language=lang or "python")
-
-        if lang in ["python", "py", ""]:
-            btn_label = f"▶️ Run Code (#{(i // 3) + 1})"
-            if st.button(btn_label, key=f"btn_run_{msg_idx}_{i}"):
-                buf = io.StringIO()
-                try:
-                    with redirect_stdout(buf):
-                        exec(code_text, {"__builtins__": __builtins__, "sys": sys})
-                    out = buf.getvalue()
-                    st.code(out if out.strip() else "Ran with no output.", language="text")
-                except Exception as e:
-                    st.error(f"Error: {e}")
-
-        if text_after.strip():
-            st.markdown(text_after, unsafe_allow_html=True)
-
 try:
+    def render_kai_header(placeholder=None, loading=False):
+        status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
+        header_html = f"""
+        <div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 1.8rem; margin-bottom: 0.4rem;">
+            <div style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">K</div>
+            <span style="font-weight: 600; font-size: 0.95rem; background: linear-gradient(90deg, #a8c7fa, #c38fff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">KAI</span>
+            {status_html}
+        </div>
+        """
+        if placeholder is not None:
+            placeholder.markdown(header_html, unsafe_allow_html=True)
+        else:
+            st.markdown(header_html, unsafe_allow_html=True)
+
+    def render_message_content(content_str, msg_idx):
+        code_block_pattern = re.compile(r"```([a-zA-Z0-9_-]*)\n(.*?)```", re.DOTALL)
+        parts = code_block_pattern.split(content_str)
+
+        if len(parts) == 1:
+            st.markdown(content_str, unsafe_allow_html=True)
+            return
+
+        if parts[0].strip():
+            st.markdown(parts[0], unsafe_allow_html=True)
+
+        for i in range(1, len(parts), 3):
+            raw_lang = (parts[i] or "").strip().lower()
+            code_text = parts[i + 1]
+            text_after = parts[i + 2] if i + 2 < len(parts) else ""
+            block_num = (i // 3) + 1
+
+            st.code(code_text, language=raw_lang or "python")
+
+            if raw_lang in ["python", "py", ""]:
+                if st.button(f"▶️ Run Code (#{block_num})", key=f"btn_run_py_{msg_idx}_{i}"):
+                    buf = io.StringIO()
+                    try:
+                        with redirect_stdout(buf):
+                            exec(code_text, {"__builtins__": __builtins__, "sys": sys})
+                        out = buf.getvalue()
+                        st.code(out if out.strip() else "Ran with no output.", language="text")
+                    except Exception as e:
+                        st.error(f"Error: {e}")
+
+            elif raw_lang in ["html", "htm"]:
+                preview_key = f"show_html_{msg_idx}_{i}"
+                if st.button(f"▶️ Run HTML Preview (#{block_num})", key=f"btn_run_html_{msg_idx}_{i}"):
+                    st.session_state[preview_key] = not st.session_state.get(preview_key, False)
+                if st.session_state.get(preview_key, False):
+                    components.html(code_text, height=420, scrolling=True)
+
+            if text_after.strip():
+                st.markdown(text_after, unsafe_allow_html=True)
+
     st.markdown("<br>", unsafe_allow_html=True)
 
     if not st.session_state.messages:
