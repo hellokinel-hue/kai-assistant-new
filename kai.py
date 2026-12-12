@@ -279,10 +279,6 @@ def apply_easter_egg_code(raw_code):
     code = (raw_code or "").strip().lower()
     if not code:
         return False
-    if code == "justhavingfun123":
-        st.session_state.easter_egg_unlocked = True
-        st.session_state.easter_egg_status = "Unlocked secret panel."
-        return True
     if code == "risinudino":
         st.session_state.gravity_mode_active = True
         st.session_state.easter_egg_status = "Gravity active."
@@ -290,7 +286,7 @@ def apply_easter_egg_code(raw_code):
     if code == "lock":
         st.session_state.easter_egg_unlocked = False
         st.session_state.easter_egg_code_output = ""
-        st.session_state.easter_egg_status = "Secret panel locked."
+        st.session_state.easter_egg_status = ""
         return True
     st.session_state.easter_egg_status = "Unknown code."
     return False
@@ -824,7 +820,7 @@ with st.sidebar:
         st.info("Please log in to save chat history.")
 
 # -----------------------------------------------------------------------------
-# 7. SECRET EASTER EGG PANEL (NO TRIGGER BUTTONS; TYPE CODES TO ACTIVATE)
+# 7. SECRET EASTER EGG PANEL (ONLY OPENS WHEN justhavingfun123 IS TYPED IN CHAT)
 # -----------------------------------------------------------------------------
 def render_secret_code_panel():
     st.markdown(
@@ -832,17 +828,17 @@ def render_secret_code_panel():
         <div style="background: linear-gradient(135deg, #161b22 0%, #1e1f20 100%); border: 1px solid #4285f4; border-radius: 16px; padding: 18px 20px; margin-bottom: 1.5rem;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <span style="color: #a8c7fa; font-weight: 700; font-size: 1.05rem;">🕵️ SECRET CODE PANEL</span>
-                <span style="color: #8e9196; font-size: 0.78rem;">Type a code below or in chat</span>
+                <span style="color: #8e9196; font-size: 0.78rem;">justhavingfun123</span>
             </div>
-            <p style="color: #b0b3b8; font-size: 0.86rem; margin: 6px 0 0 0;">Type <code>risinudino</code> to activate gravity, or <code>lock</code> to close this panel.</p>
+            <p style="color: #b0b3b8; font-size: 0.86rem; margin: 6px 0 0 0;">Type a secret code below (like <code>risinudino</code> for gravity or <code>lock</code> to close) or run Python.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     with st.form(key="easter_egg_code_entry_form", clear_on_submit=True):
-        typed_code = st.text_input("Type code:", placeholder="Enter code and press Enter...")
-        submitted_code = st.form_submit_button("Submit Code", use_container_width=True, type="primary")
+        typed_code = st.text_input("Secret code:", placeholder="Type secret code here...")
+        submitted_code = st.form_submit_button("Enter Code", use_container_width=True, type="primary")
         if submitted_code:
             apply_easter_egg_code(typed_code)
             st.rerun()
@@ -852,7 +848,7 @@ def render_secret_code_panel():
 
     with st.form(key="secret_code_runner_form", clear_on_submit=False):
         secret_py = st.text_area(
-            "Type Python snippet:",
+            "Python snippet:",
             value=st.session_state.get(
                 "secret_code_draft",
                 'print("KAI Secret Console Active!")\nprint("Result:", 7 * 13)',
@@ -882,6 +878,7 @@ def render_secret_code_panel():
 try:
     if st.session_state.gravity_mode_active:
         render_gravity_physics_overlay()
+        st.session_state.gravity_mode_active = False
 
     def render_kai_header(placeholder=None, loading=False):
         status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
@@ -938,18 +935,6 @@ try:
                 st.markdown(text_after, unsafe_allow_html=True)
 
     st.markdown("<br>", unsafe_allow_html=True)
-
-    # Always available typed code box so codes can be entered without buttons
-    with st.form(key="top_easter_egg_code_form", clear_on_submit=True):
-        code_input = st.text_input(
-            "Easter egg code",
-            placeholder="Type code (e.g. justhavingfun123 or risinudino)...",
-            label_visibility="collapsed",
-        )
-        submitted_top = st.form_submit_button("Enter Code", use_container_width=True, type="secondary")
-        if submitted_top:
-            apply_easter_egg_code(code_input)
-            st.rerun()
 
     if st.session_state.easter_egg_unlocked:
         render_secret_code_panel()
