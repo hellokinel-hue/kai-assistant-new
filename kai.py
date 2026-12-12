@@ -266,103 +266,6 @@ def save_message(email, role, content, session_id):
 # -----------------------------------------------------------------------------
 st.set_page_config(page_title="KAI", page_icon="K", layout="centered", initial_sidebar_state="expanded")
 
-st.markdown(
-    """
-    <style>
-    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stSidebar"], [data-testid="stAppViewBlockContainer"], .main {
-        background-color: #131314 !important; color: #e3e3e3 !important;
-    }
-    [data-testid="stBottom"], [data-testid="stBottom"] > div, [data-testid="stBottom"] > div > div, [data-testid="stBottomBlockContainer"] {
-        background: #131314 !important; background-color: #131314 !important;
-    }
-    html, body, .stApp, p, li, h1, h2, h3, h4, h5, h6, input, textarea {
-        font-family: 'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important; -webkit-font-smoothing: antialiased;
-    }
-    #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
-        display: none !important; visibility: hidden !important;
-    }
-    [data-testid="stHeader"] { background-color: transparent !important; box-shadow: none !important; }
-    .block-container { padding-top: 2rem !important; padding-bottom: 6rem !important; max-width: 760px !important; }
-    
-    button[data-testid="stBaseButton-primary"] {
-        background: linear-gradient(135deg, #4285f4 0%, #9b72cb 50%, #d96570 100%) !important;
-        border: none !important; color: white !important; font-weight: 600 !important;
-        border-radius: 24px !important; padding: 0.5rem 1rem !important;
-        transition: transform 0.2s ease, box-shadow 0.2s ease !important;
-    }
-    button[data-testid="stBaseButton-primary"]:hover {
-        transform: translateY(-2px) !important; box-shadow: 0 6px 15px rgba(155, 114, 203, 0.4) !important;
-    }
-    
-    button[data-testid="stBaseButton-secondary"] {
-        border-radius: 12px !important; border: 1px solid #282a2c !important; background-color: #1e1f20 !important;
-        transition: all 0.2s ease !important; width: 100% !important; display: block !important;
-    }
-    button[data-testid="stBaseButton-secondary"]:hover {
-        border-color: #9b72cb !important; background-color: #282a2c !important;
-    }
-    
-    [data-testid="stTextInput"] input {
-        border-radius: 8px !important; border: 1px solid #3e4145 !important;
-        background-color: #1a1b1c !important; color: white !important;
-    }
-    
-    /* CHAT INPUT STYLING */
-    [data-testid="stChatInput"] {
-        background-color: #1e1f20 !important; border: 1px solid #333537 !important;
-        border-radius: 32px !important; padding: 0.2rem 1rem !important; 
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
-    }
-    [data-testid="stChatInput"] * {
-        background-color: transparent !important; color: #e3e3e3 !important;
-    }
-    [data-testid="stChatInput"] button {
-        background-color: #282a2c !important; color: #e3e3e3 !important; border: none !important;
-        border-radius: 50% !important; transition: all 0.2s ease !important;
-    }
-    [data-testid="stChatInput"] button:hover {
-        background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570) !important;
-        color: white !important; transform: scale(1.05) !important;
-    }
-
-    [data-testid="stSidebar"] { background-color: #131314 !important; border-right: 1px solid #282a2c !important; }
-    
-    /* POPOVER STYLES */
-    div[data-testid="stPopover"] button {
-        background-color: #1e1f20 !important; color: #e3e3e3 !important; border: 1px solid #333537 !important;
-        border-radius: 24px !important; padding: 0.35rem 1.2rem !important; font-weight: 600 !important;
-        transition: all 0.2s ease !important;
-    }
-    div[data-testid="stPopover"] button:hover {
-        background-color: #282a2c !important; border-color: #9b72cb !important;
-    }
-    [data-testid="stPopoverBody"] {
-        background-color: #000000 !important; background: #000000 !important; border: 1px solid #282a2c !important;
-        border-radius: 16px !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8) !important;
-    }
-    
-    /* TOP-RIGHT PROFILE / SIGN IN */
-    .st-key-profile_popover, .st-key-login_popover {
-        position: fixed !important; top: 1.2rem !important; right: 1.5rem !important; z-index: 999999 !important;
-    }
-
-    /* PULSING LOADING TEXT NEXT TO LOGO */
-    @keyframes kaiPulse {
-        0%, 100% { opacity: 0.45; }
-        50% { opacity: 1; }
-    }
-    .kai-loading-text {
-        color: #8e9196;
-        font-size: 0.85rem;
-        font-weight: 500;
-        margin-left: 0.35rem;
-        animation: kaiPulse 1.4s infinite ease-in-out;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 # -----------------------------------------------------------------------------
 # 4. SESSION STATE INITIALIZATION
 # -----------------------------------------------------------------------------
@@ -370,6 +273,109 @@ if "logged_in_user" not in st.session_state: st.session_state.logged_in_user = N
 if "messages" not in st.session_state: st.session_state.messages = []
 if "current_session_id" not in st.session_state: st.session_state.current_session_id = str(uuid.uuid4())
 if "kai_view_active" not in st.session_state: st.session_state.kai_view_active = False
+if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_unlocked = False
+if "matrix_mode" not in st.session_state: st.session_state.matrix_mode = False
+if "easter_egg_code_output" not in st.session_state: st.session_state.easter_egg_code_output = ""
+
+bg_color = "#050b07" if st.session_state.matrix_mode else "#131314"
+accent_border = "#00ff88" if st.session_state.matrix_mode else "#9b72cb"
+
+st.markdown(
+    f"""
+    <style>
+    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stSidebar"], [data-testid="stAppViewBlockContainer"], .main {{
+        background-color: {bg_color} !important; color: #e3e3e3 !important;
+    }}
+    [data-testid="stBottom"], [data-testid="stBottom"] > div, [data-testid="stBottom"] > div > div, [data-testid="stBottomBlockContainer"] {{
+        background: {bg_color} !important; background-color: {bg_color} !important;
+    }}
+    html, body, .stApp, p, li, h1, h2, h3, h4, h5, h6, input, textarea {{
+        font-family: 'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important; -webkit-font-smoothing: antialiased;
+    }}
+    #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {{
+        display: none !important; visibility: hidden !important;
+    }}
+    [data-testid="stHeader"] {{ background-color: transparent !important; box-shadow: none !important; }}
+    .block-container {{ padding-top: 2rem !important; padding-bottom: 6rem !important; max-width: 760px !important; }}
+    
+    button[data-testid="stBaseButton-primary"] {{
+        background: linear-gradient(135deg, #4285f4 0%, #9b72cb 50%, #d96570 100%) !important;
+        border: none !important; color: white !important; font-weight: 600 !important;
+        border-radius: 24px !important; padding: 0.5rem 1rem !important;
+        transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+    }}
+    button[data-testid="stBaseButton-primary"]:hover {{
+        transform: translateY(-2px) !important; box-shadow: 0 6px 15px rgba(155, 114, 203, 0.4) !important;
+    }}
+    
+    button[data-testid="stBaseButton-secondary"] {{
+        border-radius: 12px !important; border: 1px solid #282a2c !important; background-color: #1e1f20 !important;
+        transition: all 0.2s ease !important; width: 100% !important; display: block !important;
+    }}
+    button[data-testid="stBaseButton-secondary"]:hover {{
+        border-color: {accent_border} !important; background-color: #282a2c !important;
+    }}
+    
+    [data-testid="stTextInput"] input {{
+        border-radius: 8px !important; border: 1px solid #3e4145 !important;
+        background-color: #1a1b1c !important; color: white !important;
+    }}
+    
+    /* CHAT INPUT STYLING */
+    [data-testid="stChatInput"] {{
+        background-color: #1e1f20 !important; border: 1px solid #333537 !important;
+        border-radius: 32px !important; padding: 0.2rem 1rem !important; 
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+    }}
+    [data-testid="stChatInput"] * {{
+        background-color: transparent !important; color: #e3e3e3 !important;
+    }}
+    [data-testid="stChatInput"] button {{
+        background-color: #282a2c !important; color: #e3e3e3 !important; border: none !important;
+        border-radius: 50% !important; transition: all 0.2s ease !important;
+    }}
+    [data-testid="stChatInput"] button:hover {{
+        background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570) !important;
+        color: white !important; transform: scale(1.05) !important;
+    }}
+
+    [data-testid="stSidebar"] {{ background-color: {bg_color} !important; border-right: 1px solid #282a2c !important; }}
+    
+    /* POPOVER STYLES */
+    div[data-testid="stPopover"] button {{
+        background-color: #1e1f20 !important; color: #e3e3e3 !important; border: 1px solid #333537 !important;
+        border-radius: 24px !important; padding: 0.35rem 1.2rem !important; font-weight: 600 !important;
+        transition: all 0.2s ease !important;
+    }}
+    div[data-testid="stPopover"] button:hover {{
+        background-color: #282a2c !important; border-color: {accent_border} !important;
+    }}
+    [data-testid="stPopoverBody"] {{
+        background-color: #000000 !important; background: #000000 !important; border: 1px solid #282a2c !important;
+        border-radius: 16px !important; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8) !important;
+    }}
+    
+    /* TOP-RIGHT PROFILE / SIGN IN */
+    .st-key-profile_popover, .st-key-login_popover {{
+        position: fixed !important; top: 1.2rem !important; right: 1.5rem !important; z-index: 999999 !important;
+    }}
+
+    /* PULSING LOADING TEXT NEXT TO LOGO */
+    @keyframes kaiPulse {{
+        0%, 100% {{ opacity: 0.45; }}
+        50% {{ opacity: 1; }}
+    }}
+    .kai-loading-text {{
+        color: #8e9196;
+        font-size: 0.85rem;
+        font-weight: 500;
+        margin-left: 0.35rem;
+        animation: kaiPulse 1.4s infinite ease-in-out;
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 # -----------------------------------------------------------------------------
 # 5. TOP-RIGHT AUTHENTICATION / PROFILE
@@ -556,7 +562,77 @@ with st.sidebar:
         st.info("Please log in to save chat history.")
 
 # -----------------------------------------------------------------------------
-# 7. MAIN CHAT UI & SMART CODE RENDERER WITH RUN BUTTONS
+# 7. SECRET EASTER EGG PANEL (TRIGGER: justhavingfun123)
+# -----------------------------------------------------------------------------
+def render_secret_code_panel():
+    st.markdown(
+        """
+        <div style="background: linear-gradient(135deg, #161b22 0%, #1e1f20 100%); border: 1px solid #00ff88; border-radius: 16px; padding: 18px 20px; margin-bottom: 1.5rem; box-shadow: 0 0 24px rgba(0, 255, 136, 0.15);">
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span style="color: #00ff88; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.04em;">🕵️ SECRET CODE PANEL UNLOCKED</span>
+                <span style="color: #8e9196; font-size: 0.78rem;">CODE: justhavingfun123</span>
+            </div>
+            <p style="color: #b0b3b8; font-size: 0.88rem; margin: 6px 0 0 0;">Welcome to KAI's hidden sandbox & Easter egg console.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    tab_sandbox, tab_mods, tab_info = st.tabs(["⚡ Secret Code Runner", "🎮 Easter Egg Mods", "📡 System Info"])
+
+    with tab_sandbox:
+        secret_py = st.text_area(
+            "Run hidden Python snippet:",
+            value='print("KAI Secret Console Active!")\nprint("Lucky number:", 7 * 13)',
+            height=110,
+            key="secret_py_input",
+        )
+        col_run_secret, col_clear_secret = st.columns([0.7, 0.3])
+        with col_run_secret:
+            if st.button("▶️ Execute Secret Code", key="exec_secret_btn", use_container_width=True, type="primary"):
+                buf = io.StringIO()
+                try:
+                    with redirect_stdout(buf):
+                        exec(secret_py, {"__builtins__": __builtins__, "sys": sys})
+                    out = buf.getvalue()
+                    st.session_state.easter_egg_code_output = out if out.strip() else "Executed with no output."
+                except Exception as e:
+                    st.session_state.easter_egg_code_output = f"Error: {e}"
+        with col_clear_secret:
+            if st.button("Clear", key="clear_secret_out", use_container_width=True):
+                st.session_state.easter_egg_code_output = ""
+                st.rerun()
+
+        if st.session_state.easter_egg_code_output:
+            st.code(st.session_state.easter_egg_code_output, language="text")
+
+    with tab_mods:
+        c1, c2 = st.columns(2)
+        with c1:
+            if st.button("🟢 Toggle Matrix Theme", key="toggle_matrix_btn", use_container_width=True):
+                st.session_state.matrix_mode = not st.session_state.matrix_mode
+                st.rerun()
+        with c2:
+            if st.button("🎉 Celebrate!", key="balloons_btn", use_container_width=True):
+                st.balloons()
+
+    with tab_info:
+        st.markdown(
+            f"""
+            - **Creator:** Kinel de Silva
+            - **Active Session ID:** `{st.session_state.current_session_id}`
+            - **DB Path:** `{DB_PATH}`
+            - **Messages in Memory:** `{len(st.session_state.messages)}`
+            """
+        )
+
+    if st.button("🔒 Lock & Close Secret Panel", key="close_secret_panel", use_container_width=True):
+        st.session_state.easter_egg_unlocked = False
+        st.session_state.easter_egg_code_output = ""
+        st.rerun()
+
+# -----------------------------------------------------------------------------
+# 8. MAIN CHAT UI & SMART CODE RENDERER
 # -----------------------------------------------------------------------------
 try:
     def render_kai_header(placeholder=None, loading=False):
@@ -615,6 +691,9 @@ try:
 
     st.markdown("<br>", unsafe_allow_html=True)
 
+    if st.session_state.easter_egg_unlocked:
+        render_secret_code_panel()
+
     if not st.session_state.messages:
         greeting_subtext = (
             f"Ready for a new chat, **{st.session_state.logged_in_user}**?" 
@@ -656,10 +735,14 @@ try:
                 render_message_content(message["content"], idx)
 
     # -------------------------------------------------------------------------
-    # 8. CHAT INPUT HANDLER & GEMINI GENERATION
+    # 9. CHAT INPUT HANDLER & GEMINI GENERATION
     # -------------------------------------------------------------------------
     prompt = st.chat_input("Ask KAI anything...")
     if prompt:
+        if prompt.strip().lower() == "justhavingfun123":
+            st.session_state.easter_egg_unlocked = True
+            st.rerun()
+
         api_content = prompt
         display_content = prompt
         
