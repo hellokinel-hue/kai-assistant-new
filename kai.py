@@ -262,13 +262,10 @@ def save_message(email, role, content, session_id):
         update_chat_timestamp(session_id)
 
 # -----------------------------------------------------------------------------
-# 3. PAGE CONFIG & CLEAN STYLING
+# 3. PAGE CONFIG & SESSION STATE
 # -----------------------------------------------------------------------------
 st.set_page_config(page_title="KAI", page_icon="K", layout="centered", initial_sidebar_state="expanded")
 
-# -----------------------------------------------------------------------------
-# 4. SESSION STATE INITIALIZATION
-# -----------------------------------------------------------------------------
 if "logged_in_user" not in st.session_state: st.session_state.logged_in_user = None
 if "messages" not in st.session_state: st.session_state.messages = []
 if "current_session_id" not in st.session_state: st.session_state.current_session_id = str(uuid.uuid4())
@@ -276,6 +273,7 @@ if "kai_view_active" not in st.session_state: st.session_state.kai_view_active =
 if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_unlocked = False
 if "matrix_mode" not in st.session_state: st.session_state.matrix_mode = False
 if "easter_egg_code_output" not in st.session_state: st.session_state.easter_egg_code_output = ""
+if "gravity_mode_active" not in st.session_state: st.session_state.gravity_mode_active = False
 
 bg_color = "#050b07" if st.session_state.matrix_mode else "#131314"
 accent_border = "#00ff88" if st.session_state.matrix_mode else "#9b72cb"
@@ -316,9 +314,9 @@ st.markdown(
         border-color: {accent_border} !important; background-color: #282a2c !important;
     }}
     
-    [data-testid="stTextInput"] input {{
+    [data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea {{
         border-radius: 8px !important; border: 1px solid #3e4145 !important;
-        background-color: #1a1b1c !important; color: white !important;
+        background-color: #1a1b1c !important; color: #ffffff !important;
     }}
     
     /* CHAT INPUT STYLING */
@@ -376,6 +374,253 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+# -----------------------------------------------------------------------------
+# 4.5 GRAVITY & THROW PHYSICS OVERLAY (TRIGGER: risinudino)
+# -----------------------------------------------------------------------------
+def render_gravity_physics_overlay():
+    components.html(
+        """
+        <script>
+        (function() {
+            const parentDoc = window.parent.document;
+            const existing = parentDoc.getElementById("kai-gravity-overlay");
+            if (existing) existing.remove();
+
+            const overlay = parentDoc.createElement("div");
+            overlay.id = "kai-gravity-overlay";
+            overlay.style.cssText = `
+                position: fixed;
+                inset: 0;
+                z-index: 2147483640;
+                background: rgba(10, 11, 14, 0.42);
+                backdrop-filter: blur(2px);
+                overflow: hidden;
+                user-select: none;
+                touch-action: none;
+            `;
+
+            const closeBtn = parentDoc.createElement("button");
+            closeBtn.id = "kai-gravity-close";
+            closeBtn.innerHTML = "✕";
+            closeBtn.title = "Stop Gravity (✕)";
+            closeBtn.style.cssText = `
+                position: fixed;
+                top: 16px;
+                right: 18px;
+                z-index: 2147483647;
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                border: 2px solid #ff6b6b;
+                background: #1e1f20;
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 700;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+            `;
+
+            const banner = parentDoc.createElement("div");
+            banner.textContent = "GRAVITY ACTIVE (risinudino) — Grab & throw UI elements • Click ✕ to stop";
+            banner.style.cssText = `
+                position: fixed;
+                top: 18px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 2147483646;
+                background: rgba(30, 31, 32, 0.92);
+                color: #a8c7fa;
+                border: 1px solid #4285f4;
+                padding: 6px 14px;
+                border-radius: 999px;
+                font-size: 12px;
+                font-weight: 600;
+                pointer-events: none;
+                white-space: nowrap;
+            `;
+
+            overlay.appendChild(banner);
+            overlay.appendChild(closeBtn);
+            parentDoc.body.appendChild(overlay);
+
+            const selectors = [
+                "button",
+                "[data-testid='stChatInput']",
+                "[data-testid='stSidebar']",
+                "h1", "h2", "h3", "p",
+                "[data-testid='stCodeBlock']"
+            ];
+            const candidates = Array.from(parentDoc.querySelectorAll(selectors.join(",")))
+                .filter(el => {
+                    if (el.id === "kai-gravity-close" || el.id === "kai-gravity-overlay") return false;
+                    if (el.closest("#kai-gravity-overlay")) return false;
+                    const rect = el.getBoundingClientRect();
+                    return rect.width > 20 && rect.height > 14 && rect.width < window.parent.innerWidth * 0.95;
+                })
+                .slice(0, 28);
+
+            const bodies = candidates.map(el => {
+                const rect = el.getBoundingClientRect();
+                const clone = el.cloneNode(true);
+                clone.style.cssText = `
+                    position: fixed;
+                    left: 0px;
+                    top: 0px;
+                    width: ${rect.width}px;
+                    height: ${rect.height}px;
+                    margin: 0;
+                    z-index: 2147483642;
+                    cursor: grab;
+                    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+                    border-radius: 10px;
+                    background: #1e1f20;
+                    color: #e3e3e3;
+                    overflow: hidden;
+                    transform: translate3d(${rect.left}px, ${rect.top}px, 0px) rotate(0deg);
+                    will-change: transform;
+                `;
+                overlay.appendChild(clone);
+                return {
+                    el: clone,
+                    x: rect.left,
+                    y: rect.top,
+                    w: rect.width,
+                    h: rect.height,
+                    vx: (Math.random() - 0.5) * 3,
+                    vy: -1 - Math.random() * 2,
+                    angle: 0,
+                    vAngle: (Math.random() - 0.5) * 0.04,
+                    dragging: false,
+                    lastX: 0,
+                    lastY: 0,
+                    lastT: performance.now()
+                };
+            });
+
+            let activeBody = null;
+            let offsetX = 0;
+            let offsetY = 0;
+            let rafId = null;
+            let stopped = false;
+
+            function stopGravity() {
+                if (stopped) return;
+                stopped = true;
+                if (rafId) cancelAnimationFrame(rafId);
+                overlay.remove();
+            }
+
+            closeBtn.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                stopGravity();
+            });
+            closeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                stopGravity();
+            });
+
+            bodies.forEach(b => {
+                b.el.addEventListener("pointerdown", (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    activeBody = b;
+                    b.dragging = true;
+                    b.el.style.cursor = "grabbing";
+                    b.el.style.zIndex = "2147483645";
+                    const rect = b.el.getBoundingClientRect();
+                    offsetX = e.clientX - rect.left;
+                    offsetY = e.clientY - rect.top;
+                    b.lastX = e.clientX;
+                    b.lastY = e.clientY;
+                    b.lastT = performance.now();
+                    b.vx = 0;
+                    b.vy = 0;
+                });
+            });
+
+            window.parent.addEventListener("pointermove", (e) => {
+                if (!activeBody || !activeBody.dragging) return;
+                const now = performance.now();
+                const dt = Math.max(8, now - activeBody.lastT);
+                const newX = e.clientX - offsetX;
+                const newY = e.clientY - offsetY;
+                activeBody.vx = ((e.clientX - activeBody.lastX) / dt) * 16;
+                activeBody.vy = ((e.clientY - activeBody.lastY) / dt) * 16;
+                activeBody.x = newX;
+                activeBody.y = newY;
+                activeBody.lastX = e.clientX;
+                activeBody.lastY = e.clientY;
+                activeBody.lastT = now;
+            }, { passive: true });
+
+            function releaseBody() {
+                if (!activeBody) return;
+                activeBody.dragging = false;
+                activeBody.el.style.cursor = "grab";
+                activeBody.el.style.zIndex = "2147483642";
+                activeBody.vx = Math.max(-35, Math.min(35, activeBody.vx));
+                activeBody.vy = Math.max(-35, Math.min(35, activeBody.vy));
+                activeBody.vAngle = activeBody.vx * 0.004;
+                activeBody = null;
+            }
+
+            window.parent.addEventListener("pointerup", releaseBody);
+            window.parent.addEventListener("pointercancel", releaseBody);
+
+            const gravity = 0.58;
+            const bounce = 0.66;
+            const friction = 0.992;
+
+            function step() {
+                if (stopped) return;
+                const vw = window.parent.innerWidth;
+                const vh = window.parent.innerHeight;
+
+                for (const b of bodies) {
+                    if (!b.dragging) {
+                        b.vy += gravity;
+                        b.vx *= friction;
+                        b.vy *= friction;
+                        b.x += b.vx;
+                        b.y += b.vy;
+                        b.angle += b.vAngle;
+                        b.vAngle *= 0.99;
+
+                        if (b.y + b.h >= vh) {
+                            b.y = vh - b.h;
+                            b.vy = -b.vy * bounce;
+                            b.vx *= 0.88;
+                            b.vAngle *= 0.8;
+                            if (Math.abs(b.vy) < 1.1) b.vy = 0;
+                        }
+                        if (b.y < 0) {
+                            b.y = 0;
+                            b.vy = -b.vy * bounce;
+                        }
+                        if (b.x + b.w >= vw) {
+                            b.x = vw - b.w;
+                            b.vx = -b.vx * bounce;
+                        }
+                        if (b.x < 0) {
+                            b.x = 0;
+                            b.vx = -b.vx * bounce;
+                        }
+                    }
+                    b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0px) rotate(${b.angle.toFixed(3)}rad)`;
+                }
+                rafId = requestAnimationFrame(step);
+            }
+
+            rafId = requestAnimationFrame(step);
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 # -----------------------------------------------------------------------------
 # 5. TOP-RIGHT AUTHENTICATION / PROFILE
@@ -572,7 +817,7 @@ def render_secret_code_panel():
                 <span style="color: #00ff88; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.04em;">🕵️ SECRET CODE PANEL UNLOCKED</span>
                 <span style="color: #8e9196; font-size: 0.78rem;">CODE: justhavingfun123</span>
             </div>
-            <p style="color: #b0b3b8; font-size: 0.88rem; margin: 6px 0 0 0;">Welcome to KAI's hidden sandbox & Easter egg console.</p>
+            <p style="color: #b0b3b8; font-size: 0.88rem; margin: 6px 0 0 0;">Type Python code below or trigger <code>risinudino</code> in chat for UI gravity.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -581,27 +826,32 @@ def render_secret_code_panel():
     tab_sandbox, tab_mods, tab_info = st.tabs(["⚡ Secret Code Runner", "🎮 Easter Egg Mods", "📡 System Info"])
 
     with tab_sandbox:
-        secret_py = st.text_area(
-            "Run hidden Python snippet:",
-            value='print("KAI Secret Console Active!")\nprint("Lucky number:", 7 * 13)',
-            height=110,
-            key="secret_py_input",
-        )
-        col_run_secret, col_clear_secret = st.columns([0.7, 0.3])
-        with col_run_secret:
-            if st.button("▶️ Execute Secret Code", key="exec_secret_btn", use_container_width=True, type="primary"):
-                buf = io.StringIO()
-                try:
-                    with redirect_stdout(buf):
-                        exec(secret_py, {"__builtins__": __builtins__, "sys": sys})
-                    out = buf.getvalue()
-                    st.session_state.easter_egg_code_output = out if out.strip() else "Executed with no output."
-                except Exception as e:
-                    st.session_state.easter_egg_code_output = f"Error: {e}"
-        with col_clear_secret:
-            if st.button("Clear", key="clear_secret_out", use_container_width=True):
-                st.session_state.easter_egg_code_output = ""
-                st.rerun()
+        with st.form(key="secret_code_runner_form", clear_on_submit=False):
+            secret_py = st.text_area(
+                "Type Python code here:",
+                value=st.session_state.get(
+                    "secret_code_draft",
+                    'print("KAI Secret Console Active!")\nprint("Result:", 7 * 13)',
+                ),
+                height=130,
+                key="secret_py_textarea",
+            )
+            run_submitted = st.form_submit_button("▶️ Execute Secret Code", use_container_width=True, type="primary")
+
+        if run_submitted:
+            st.session_state["secret_code_draft"] = secret_py
+            buf = io.StringIO()
+            try:
+                with redirect_stdout(buf):
+                    exec(secret_py, {"__builtins__": __builtins__, "sys": sys})
+                out = buf.getvalue()
+                st.session_state.easter_egg_code_output = out if out.strip() else "Executed with no output."
+            except Exception as e:
+                st.session_state.easter_egg_code_output = f"Error: {e}"
+
+        if st.button("Clear Output", key="clear_secret_out", use_container_width=True):
+            st.session_state.easter_egg_code_output = ""
+            st.rerun()
 
         if st.session_state.easter_egg_code_output:
             st.code(st.session_state.easter_egg_code_output, language="text")
@@ -613,8 +863,9 @@ def render_secret_code_panel():
                 st.session_state.matrix_mode = not st.session_state.matrix_mode
                 st.rerun()
         with c2:
-            if st.button("🎉 Celebrate!", key="balloons_btn", use_container_width=True):
-                st.balloons()
+            if st.button("🌍 Trigger Gravity (risinudino)", key="trigger_gravity_btn", use_container_width=True):
+                st.session_state.gravity_mode_active = True
+                st.rerun()
 
     with tab_info:
         st.markdown(
@@ -635,6 +886,9 @@ def render_secret_code_panel():
 # 8. MAIN CHAT UI & SMART CODE RENDERER
 # -----------------------------------------------------------------------------
 try:
+    if st.session_state.gravity_mode_active:
+        render_gravity_physics_overlay()
+
     def render_kai_header(placeholder=None, loading=False):
         status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
         header_html = f"""
@@ -739,8 +993,12 @@ try:
     # -------------------------------------------------------------------------
     prompt = st.chat_input("Ask KAI anything...")
     if prompt:
-        if prompt.strip().lower() == "justhavingfun123":
+        cleaned_code_trigger = prompt.strip().lower()
+        if cleaned_code_trigger == "justhavingfun123":
             st.session_state.easter_egg_unlocked = True
+            st.rerun()
+        elif cleaned_code_trigger == "risinudino":
+            st.session_state.gravity_mode_active = True
             st.rerun()
 
         api_content = prompt
