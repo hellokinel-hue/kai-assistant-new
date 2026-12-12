@@ -574,38 +574,35 @@ def render_kai_header(placeholder=None, loading=False):
 def render_message_content(content_str, msg_idx):
     code_block_pattern = re.compile(r"```([a-zA-Z]*)\n(.*?)```", re.DOTALL)
     parts = code_block_pattern.split(content_str)
-    
+
     if len(parts) == 1:
         st.markdown(content_str, unsafe_allow_html=True)
         return
 
-    st.markdown(parts[0], unsafe_allow_html=True)
-    
+    if parts[0].strip():
+        st.markdown(parts[0], unsafe_allow_html=True)
+
     for i in range(1, len(parts), 3):
-        lang = parts[i] or "python"
-        code_text = parts[i+1]
-        text_after = parts[i+2] if i+2 < len(parts) else ""
-        
-        st.code(code_text, language=lang)
-        
-        if lang.lower() in ["python", "py", ""]:
-            run_key = f"run_code_{msg_idx}_{i}"
-            if st.button("▶️ Run Code Block", key=run_key):
-                st.markdown("**💻 Execution Output:**")
-                output_buffer = io.StringIO()
+        lang = (parts[i] or "python").strip().lower()
+        code_text = parts[i + 1]
+        text_after = parts[i + 2] if i + 2 < len(parts) else ""
+
+        st.code(code_text, language=lang or "python")
+
+        if lang in ["python", "py", ""]:
+            btn_label = f"▶️ Run Code (#{(i // 3) + 1})"
+            if st.button(btn_label, key=f"btn_run_{msg_idx}_{i}"):
+                buf = io.StringIO()
                 try:
-                    with redirect_stdout(output_buffer):
-                        exec_globals = {"__builtins__": __builtins__, "sys": sys}
-                        exec(code_text, exec_globals)
-                    result_output = output_buffer.getvalue()
-                    if result_output.strip() == "":
-                        st.success("Code executed successfully with no print output.")
-                    else:
-                        st.code(result_output, language="text")
+                    with redirect_stdout(buf):
+                        exec(code_text, {"__builtins__": __builtins__, "sys": sys})
+                    out = buf.getvalue()
+                    st.code(out if out.strip() else "Ran with no output.", language="text")
                 except Exception as e:
-                    st.error(f"Runtime Error: {str(e)}")
-                    
-        st.markdown(text_after, unsafe_allow_html=True)
+                    st.error(f"Error: {e}")
+
+        if text_after.strip():
+            st.markdown(text_after, unsafe_allow_html=True)
 
 try:
     st.markdown("<br>", unsafe_allow_html=True)
