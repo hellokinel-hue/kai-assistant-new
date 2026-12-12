@@ -397,7 +397,7 @@ st.markdown(
 )
 
 # -----------------------------------------------------------------------------
-# 4.5 GRAVITY & THROW PHYSICS OVERLAY
+# 4.5 GRAVITY & THROW PHYSICS OVERLAY WITH ELEMENT-TO-ELEMENT COLLISION
 # -----------------------------------------------------------------------------
 def render_gravity_physics_overlay():
     components.html(
@@ -461,7 +461,7 @@ def render_gravity_physics_overlay():
                     const rect = el.getBoundingClientRect();
                     return rect.width > 20 && rect.height > 14 && rect.width < window.parent.innerWidth * 0.95;
                 })
-                .slice(0, 28);
+                .slice(0, 24);
 
             const bodies = candidates.map(el => {
                 const rect = el.getBoundingClientRect();
@@ -484,12 +484,16 @@ def render_gravity_physics_overlay():
                     will-change: transform;
                 `;
                 overlay.appendChild(clone);
+                const radius = Math.max(12, Math.min(rect.width, rect.height) * 0.48);
+                const mass = Math.max(1, (rect.width * rect.height) / 3500);
                 return {
                     el: clone,
                     x: rect.left,
                     y: rect.top,
                     w: rect.width,
                     h: rect.height,
+                    r: radius,
+                    mass: mass,
                     vx: (Math.random() - 0.5) * 3,
                     vy: -1 - Math.random() * 2,
                     angle: 0,
@@ -571,6 +575,68 @@ def render_gravity_physics_overlay():
             window.parent.addEventListener("pointerup", releaseBody);
             window.parent.addEventListener("pointercancel", releaseBody);
 
+            function resolveCollisions() {
+                const restitution = 0.72;
+                for (let i = 0; i < bodies.length; i++) {
+                    for (let j = i + 1; j < bodies.length; j++) {
+                        const a = bodies[i];
+                        const b = bodies[j];
+                        const ax = a.x + a.w * 0.5;
+                        const ay = a.y + a.h * 0.5;
+                        const bx = b.x + b.w * 0.5;
+                        const by = b.y + b.h * 0.5;
+
+                        const dx = bx - ax;
+                        const dy = by - ay;
+                        const dist = Math.hypot(dx, dy) || 0.001;
+                        const minDist = a.r + b.r;
+
+                        if (dist < minDist) {
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            const overlap = minDist - dist;
+
+                            const invMassA = a.dragging ? 0 : 1 / a.mass;
+                            const invMassB = b.dragging ? 0 : 1 / b.mass;
+                            const invMassSum = invMassA + invMassB;
+                            if (invMassSum === 0) continue;
+
+                            const corrA = (overlap * (invMassA / invMassSum)) * 0.85;
+                            const corrB = (overlap * (invMassB / invMassSum)) * 0.85;
+
+                            if (!a.dragging) {
+                                a.x -= nx * corrA;
+                                a.y -= ny * corrA;
+                            }
+                            if (!b.dragging) {
+                                b.x += nx * corrB;
+                                b.y += ny * corrB;
+                            }
+
+                            const rvx = b.vx - a.vx;
+                            const rvy = b.vy - a.vy;
+                            const velAlongNormal = rvx * nx + rvy * ny;
+                            if (velAlongNormal < 0) {
+                                const impulseMag = (-(1 + restitution) * velAlongNormal) / invMassSum;
+                                const ix = impulseMag * nx;
+                                const iy = impulseMag * ny;
+
+                                if (!a.dragging) {
+                                    a.vx -= ix * invMassA;
+                                    a.vy -= iy * invMassA;
+                                    a.vAngle += (-nx * iy + ny * ix) * 0.0006;
+                                }
+                                if (!b.dragging) {
+                                    b.vx += ix * invMassB;
+                                    b.vy += iy * invMassB;
+                                    b.vAngle -= (-nx * iy + ny * ix) * 0.0006;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             const gravity = 0.58;
             const bounce = 0.66;
             const friction = 0.992;
@@ -610,8 +676,16 @@ def render_gravity_physics_overlay():
                             b.vx = -b.vx * bounce;
                         }
                     }
+                }
+
+                resolveCollisions();
+
+                for (const b of bodies) {
+                    b.x = Math.max(0, Math.min(vw - b.w, b.x));
+                    b.y = Math.max(0, Math.min(vh - b.h, b.y));
                     b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0px) rotate(${b.angle.toFixed(3)}rad)`;
                 }
+
                 rafId = requestAnimationFrame(step);
             }
 
@@ -757,7 +831,7 @@ def render_banana_rain_overlay():
     )
 
 # -----------------------------------------------------------------------------
-# 4.7 GEOMETRY DASH GAME (3 LEVELS)
+# 4.7 GEOMETRY DASH GAME (FIXED TIMESTEP + FAIR HITBOXES, 3 LEVELS)
 # -----------------------------------------------------------------------------
 def render_geometry_dash_game():
     components.html(
@@ -787,36 +861,39 @@ def render_geometry_dash_game():
             const levels = [
                 {
                     name: "Level 1",
-                    speed: 5.2,
+                    speed: 290,
                     bg: "#0b0e14",
                     ground: "#1e293b",
                     accent: "#38bdf8",
-                    length: 2300,
-                    spikes: [520, 880, 1240, 1282, 1680, 2020]
+                    length: 2200,
+                    spikes: [540, 960, 1380, 1430, 1840]
                 },
                 {
                     name: "Level 2",
-                    speed: 6.4,
+                    speed: 340,
                     bg: "#120c1d",
                     ground: "#2e1a47",
                     accent: "#c084fc",
-                    length: 2700,
-                    spikes: [460, 760, 802, 1140, 1490, 1532, 1880, 2240, 2282]
+                    length: 2600,
+                    spikes: [480, 860, 915, 1320, 1740, 1795, 2220]
                 },
                 {
                     name: "Level 3",
-                    speed: 7.5,
+                    speed: 390,
                     bg: "#1c0b12",
                     ground: "#4c1d24",
                     accent: "#fb7185",
-                    length: 3100,
-                    spikes: [440, 720, 762, 1060, 1102, 1420, 1740, 1782, 2120, 2440, 2482, 2760]
+                    length: 3000,
+                    spikes: [460, 820, 880, 1260, 1320, 1720, 2120, 2180, 2600]
                 }
             ];
 
             let currentLevelIdx = 0;
             const groundY = 196;
             const size = 28;
+            const gravity = 2350;
+            const jumpVel = -660;
+
             const player = {
                 x: 80,
                 y: groundY - size,
@@ -828,6 +905,9 @@ def render_geometry_dash_game():
             };
             let worldX = 0;
             let jumpHeld = false;
+            let lastTime = performance.now();
+            let acc = 0;
+            const fixedDt = 1 / 120;
 
             function setLevel(idx) {
                 currentLevelIdx = idx;
@@ -853,16 +933,22 @@ def render_geometry_dash_game():
                 player.dead = false;
                 player.won = false;
                 worldX = 0;
+                acc = 0;
+                lastTime = performance.now();
                 statusEl.textContent = levels[currentLevelIdx].name + " — Jump!";
             }
 
             function triggerJump() {
                 if (player.dead || player.won) {
-                    resetPlayer();
+                    if (player.won && currentLevelIdx < levels.length - 1) {
+                        setLevel(currentLevelIdx + 1);
+                    } else {
+                        resetPlayer();
+                    }
                     return;
                 }
                 if (player.onGround) {
-                    player.vy = -11.6;
+                    player.vy = jumpVel;
                     player.onGround = false;
                 }
             }
@@ -874,73 +960,72 @@ def render_geometry_dash_game():
             });
             window.addEventListener("pointerup", () => { jumpHeld = false; });
 
-            function onKeyDown(e) {
+            window.addEventListener("keydown", (e) => {
                 if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
                     e.preventDefault();
+                    if (!jumpHeld) triggerJump();
                     jumpHeld = true;
-                    triggerJump();
                 }
-            }
-            function onKeyUp(e) {
+            });
+            window.addEventListener("keyup", (e) => {
                 if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
                     jumpHeld = false;
                 }
-            }
-            window.addEventListener("keydown", onKeyDown);
-            window.addEventListener("keyup", onKeyUp);
+            });
 
-            function update() {
+            function stepPhysics(dt) {
                 const lvl = levels[currentLevelIdx];
-                if (!player.dead && !player.won) {
-                    worldX += lvl.speed;
-                    player.vy += 0.64;
-                    player.y += player.vy;
+                if (player.dead || player.won) return;
 
-                    if (player.y >= groundY - size) {
-                        player.y = groundY - size;
-                        player.vy = 0;
-                        player.onGround = true;
-                        player.rot = Math.round(player.rot / (Math.PI / 2)) * (Math.PI / 2);
-                        if (jumpHeld) {
-                            player.vy = -11.6;
-                            player.onGround = false;
-                        }
-                    } else {
-                        player.rot += 0.14;
+                worldX += lvl.speed * dt;
+                player.vy += gravity * dt;
+                player.y += player.vy * dt;
+
+                if (player.y >= groundY - size) {
+                    player.y = groundY - size;
+                    player.vy = 0;
+                    player.onGround = true;
+                    player.rot = Math.round(player.rot / (Math.PI / 2)) * (Math.PI / 2);
+                    if (jumpHeld) {
+                        player.vy = jumpVel;
+                        player.onGround = false;
                     }
+                } else {
+                    player.rot += 8.2 * dt;
+                }
 
-                    const px = player.x + worldX;
-                    const pLeft = px + 4;
-                    const pRight = px + size - 4;
-                    const pTop = player.y + 4;
-                    const pBottom = player.y + size - 2;
+                // Forgiving inner hitbox so near-misses feel fair
+                const pLeft = player.x + 7;
+                const pRight = player.x + size - 7;
+                const pTop = player.y + 7;
+                const pBottom = player.y + size - 5;
 
-                    for (const sx of lvl.spikes) {
-                        const sLeft = sx + 5;
-                        const sRight = sx + 23;
-                        const sTop = groundY - 24;
-                        if (pRight > sLeft && pLeft < sRight && pBottom > sTop && pTop < groundY) {
+                for (const sx of lvl.spikes) {
+                    const screenX = sx - worldX + player.x;
+                    if (screenX + 28 < pLeft - 20 || screenX > pRight + 20) continue;
+                    const tipX = screenX + 14;
+                    const tipY = groundY - 22;
+                    const baseLeft = screenX + 6;
+                    const baseRight = screenX + 22;
+
+                    const overlapX = pRight > baseLeft && pLeft < baseRight;
+                    const overlapY = pBottom > tipY && pTop < groundY;
+                    if (overlapX && overlapY) {
+                        const centerDiff = Math.abs(((pLeft + pRight) * 0.5) - tipX);
+                        if (pBottom > groundY - 12 || centerDiff < 7) {
                             player.dead = true;
                             statusEl.textContent = "Crashed! Click or press Space to retry";
-                            break;
+                            return;
                         }
                     }
+                }
 
-                    if (!player.dead && px >= lvl.length) {
-                        player.won = true;
-                        if (currentLevelIdx < levels.length - 1) {
-                            statusEl.textContent = lvl.name + " Cleared! Click or press Space for Next";
-                        } else {
-                            statusEl.textContent = "All 3 Levels Cleared! Click or press Space to replay";
-                        }
-                    }
-                } else if (jumpHeld && (player.dead || player.won)) {
-                    if (player.won && currentLevelIdx < levels.length - 1) {
-                        jumpHeld = false;
-                        setLevel(currentLevelIdx + 1);
+                if (worldX >= lvl.length) {
+                    player.won = true;
+                    if (currentLevelIdx < levels.length - 1) {
+                        statusEl.textContent = lvl.name + " Cleared! Click or press Space for Next";
                     } else {
-                        jumpHeld = false;
-                        resetPlayer();
+                        statusEl.textContent = "All 3 Levels Cleared! Click or press Space to replay";
                     }
                 }
             }
@@ -950,7 +1035,6 @@ def render_geometry_dash_game():
                 ctx.fillStyle = lvl.bg;
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-                // Ground
                 ctx.fillStyle = lvl.ground;
                 ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
                 ctx.strokeStyle = lvl.accent;
@@ -960,35 +1044,31 @@ def render_geometry_dash_game():
                 ctx.lineTo(canvas.width, groundY);
                 ctx.stroke();
 
-                // Progress bar
-                const pct = Math.max(0, Math.min(1, (player.x + worldX) / lvl.length));
+                const pct = Math.max(0, Math.min(1, worldX / lvl.length));
                 ctx.fillStyle = "#262c3a";
                 ctx.fillRect(16, 12, canvas.width - 32, 6);
                 ctx.fillStyle = lvl.accent;
                 ctx.fillRect(16, 12, (canvas.width - 32) * pct, 6);
 
-                // Spikes
                 for (const sx of lvl.spikes) {
                     const screenX = sx - worldX + player.x;
                     if (screenX > -40 && screenX < canvas.width + 40) {
                         ctx.fillStyle = "#f43f5e";
                         ctx.beginPath();
                         ctx.moveTo(screenX, groundY);
-                        ctx.lineTo(screenX + 14, groundY - 26);
+                        ctx.lineTo(screenX + 14, groundY - 24);
                         ctx.lineTo(screenX + 28, groundY);
                         ctx.closePath();
                         ctx.fill();
                     }
                 }
 
-                // Finish line
                 const finishX = lvl.length - worldX + player.x;
                 if (finishX > -30 && finishX < canvas.width + 30) {
                     ctx.fillStyle = "#22c55e";
                     ctx.fillRect(finishX, 40, 6, groundY - 40);
                 }
 
-                // Player cube
                 ctx.save();
                 ctx.translate(player.x + size / 2, player.y + size / 2);
                 ctx.rotate(player.rot);
@@ -1000,12 +1080,18 @@ def render_geometry_dash_game():
                 ctx.restore();
             }
 
-            function loop() {
-                update();
+            function loop(now) {
+                const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+                lastTime = now;
+                acc += rawDt;
+                while (acc >= fixedDt) {
+                    stepPhysics(fixedDt);
+                    acc -= fixedDt;
+                }
                 draw();
                 requestAnimationFrame(loop);
             }
-            loop();
+            requestAnimationFrame(loop);
         })();
         </script>
         """,
