@@ -271,6 +271,8 @@ if "current_session_id" not in st.session_state: st.session_state.current_sessio
 if "kai_view_active" not in st.session_state: st.session_state.kai_view_active = False
 if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_unlocked = False
 if "gravity_mode_active" not in st.session_state: st.session_state.gravity_mode_active = False
+if "banana_rain_active" not in st.session_state: st.session_state.banana_rain_active = False
+if "gd_game_open" not in st.session_state: st.session_state.gd_game_open = False
 if "easter_egg_status" not in st.session_state: st.session_state.easter_egg_status = ""
 
 def apply_easter_egg_code(raw_code):
@@ -281,8 +283,17 @@ def apply_easter_egg_code(raw_code):
         st.session_state.gravity_mode_active = True
         st.session_state.easter_egg_status = ""
         return True
+    if code == "bananavidul":
+        st.session_state.banana_rain_active = True
+        st.session_state.easter_egg_status = ""
+        return True
+    if code == "subtocakekinggd":
+        st.session_state.gd_game_open = True
+        st.session_state.easter_egg_status = ""
+        return True
     if code == "lock":
         st.session_state.easter_egg_unlocked = False
+        st.session_state.gd_game_open = False
         st.session_state.easter_egg_status = ""
         return True
     st.session_state.easter_egg_status = "Invalid code."
@@ -612,6 +623,396 @@ def render_gravity_physics_overlay():
     )
 
 # -----------------------------------------------------------------------------
+# 4.6 FALLING BANANAS OVERLAY
+# -----------------------------------------------------------------------------
+def render_banana_rain_overlay():
+    components.html(
+        """
+        <script>
+        (function() {
+            const parentDoc = window.parent.document;
+            const existing = parentDoc.getElementById("kai-banana-overlay");
+            if (existing) existing.remove();
+
+            const overlay = parentDoc.createElement("div");
+            overlay.id = "kai-banana-overlay";
+            overlay.style.cssText = `
+                position: fixed;
+                inset: 0;
+                z-index: 2147483640;
+                pointer-events: none;
+                overflow: hidden;
+            `;
+
+            const closeBtn = parentDoc.createElement("button");
+            closeBtn.id = "kai-banana-close";
+            closeBtn.innerHTML = "✕";
+            closeBtn.style.cssText = `
+                position: fixed;
+                top: 16px;
+                right: 18px;
+                z-index: 2147483647;
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                border: 2px solid #ffd43b;
+                background: #1e1f20;
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 700;
+                cursor: pointer;
+                pointer-events: auto;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+            `;
+
+            overlay.appendChild(closeBtn);
+            parentDoc.body.appendChild(overlay);
+
+            let stopped = false;
+            let rafId = null;
+            let spawnTimer = 0;
+            const bananas = [];
+
+            function spawnBanana() {
+                const vw = window.parent.innerWidth;
+                const el = parentDoc.createElement("div");
+                const size = 28 + Math.random() * 22;
+                el.textContent = "🍌";
+                el.style.cssText = `
+                    position: fixed;
+                    left: 0px;
+                    top: 0px;
+                    font-size: ${size}px;
+                    line-height: 1;
+                    pointer-events: none;
+                    will-change: transform;
+                    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45));
+                `;
+                overlay.appendChild(el);
+                bananas.push({
+                    el,
+                    x: Math.random() * Math.max(40, vw - 40),
+                    y: -50,
+                    vy: 3.5 + Math.random() * 4.5,
+                    vx: (Math.random() - 0.5) * 1.4,
+                    angle: Math.random() * Math.PI * 2,
+                    vAngle: (Math.random() - 0.5) * 0.14
+                });
+            }
+
+            function stopBananas() {
+                if (stopped) return;
+                stopped = true;
+                if (rafId) cancelAnimationFrame(rafId);
+                overlay.remove();
+            }
+
+            closeBtn.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                stopBananas();
+            });
+            closeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                stopBananas();
+            });
+
+            spawnBanana();
+
+            function step() {
+                if (stopped) return;
+                const vh = window.parent.innerHeight;
+                const vw = window.parent.innerWidth;
+                spawnTimer += 1;
+                if (spawnTimer % 18 === 0 && bananas.length < 45) {
+                    spawnBanana();
+                }
+
+                for (let i = bananas.length - 1; i >= 0; i--) {
+                    const b = bananas[i];
+                    b.y += b.vy;
+                    b.x += b.vx;
+                    b.angle += b.vAngle;
+                    if (b.x < -40) b.x = vw + 20;
+                    if (b.x > vw + 40) b.x = -20;
+
+                    if (b.y > vh + 60) {
+                        b.y = -45;
+                        b.x = Math.random() * Math.max(40, vw - 40);
+                        b.vy = 3.5 + Math.random() * 4.5;
+                    }
+                    b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0px) rotate(${b.angle.toFixed(2)}rad)`;
+                }
+
+                rafId = requestAnimationFrame(step);
+            }
+
+            rafId = requestAnimationFrame(step);
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+# -----------------------------------------------------------------------------
+# 4.7 GEOMETRY DASH GAME (3 LEVELS)
+# -----------------------------------------------------------------------------
+def render_geometry_dash_game():
+    components.html(
+        """
+        <div style="background:#14171f;border:1px solid #3a4256;border-radius:14px;padding:12px;color:#fff;font-family:sans-serif;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <div style="display:flex;gap:6px;">
+                    <button id="gd-lvl-1" style="padding:6px 12px;border-radius:8px;border:1px solid #4285f4;background:#24344d;color:#fff;cursor:pointer;font-weight:600;">Level 1</button>
+                    <button id="gd-lvl-2" style="padding:6px 12px;border-radius:8px;border:1px solid #444;background:#1e222b;color:#ccc;cursor:pointer;font-weight:600;">Level 2</button>
+                    <button id="gd-lvl-3" style="padding:6px 12px;border-radius:8px;border:1px solid #444;background:#1e222b;color:#ccc;cursor:pointer;font-weight:600;">Level 3</button>
+                </div>
+                <div id="gd-status" style="font-size:13px;color:#a8c7fa;font-weight:600;">Click / Space / Up to Jump</div>
+            </div>
+            <canvas id="gd-canvas" width="680" height="240" style="width:100%;height:240px;display:block;border-radius:10px;background:#0b0e14;cursor:pointer;"></canvas>
+        </div>
+        <script>
+        (function() {
+            const canvas = document.getElementById("gd-canvas");
+            const ctx = canvas.getContext("2d");
+            const statusEl = document.getElementById("gd-status");
+            const lvlBtns = [
+                document.getElementById("gd-lvl-1"),
+                document.getElementById("gd-lvl-2"),
+                document.getElementById("gd-lvl-3")
+            ];
+
+            const levels = [
+                {
+                    name: "Level 1",
+                    speed: 5.2,
+                    bg: "#0b0e14",
+                    ground: "#1e293b",
+                    accent: "#38bdf8",
+                    length: 2300,
+                    spikes: [520, 880, 1240, 1282, 1680, 2020]
+                },
+                {
+                    name: "Level 2",
+                    speed: 6.4,
+                    bg: "#120c1d",
+                    ground: "#2e1a47",
+                    accent: "#c084fc",
+                    length: 2700,
+                    spikes: [460, 760, 802, 1140, 1490, 1532, 1880, 2240, 2282]
+                },
+                {
+                    name: "Level 3",
+                    speed: 7.5,
+                    bg: "#1c0b12",
+                    ground: "#4c1d24",
+                    accent: "#fb7185",
+                    length: 3100,
+                    spikes: [440, 720, 762, 1060, 1102, 1420, 1740, 1782, 2120, 2440, 2482, 2760]
+                }
+            ];
+
+            let currentLevelIdx = 0;
+            const groundY = 196;
+            const size = 28;
+            const player = {
+                x: 80,
+                y: groundY - size,
+                vy: 0,
+                rot: 0,
+                onGround: true,
+                dead: false,
+                won: false
+            };
+            let worldX = 0;
+            let jumpHeld = false;
+
+            function setLevel(idx) {
+                currentLevelIdx = idx;
+                lvlBtns.forEach((btn, i) => {
+                    if (i === idx) {
+                        btn.style.background = "#24344d";
+                        btn.style.borderColor = "#4285f4";
+                        btn.style.color = "#fff";
+                    } else {
+                        btn.style.background = "#1e222b";
+                        btn.style.borderColor = "#444";
+                        btn.style.color = "#ccc";
+                    }
+                });
+                resetPlayer();
+            }
+
+            function resetPlayer() {
+                player.y = groundY - size;
+                player.vy = 0;
+                player.rot = 0;
+                player.onGround = true;
+                player.dead = false;
+                player.won = false;
+                worldX = 0;
+                statusEl.textContent = levels[currentLevelIdx].name + " — Jump!";
+            }
+
+            function triggerJump() {
+                if (player.dead || player.won) {
+                    resetPlayer();
+                    return;
+                }
+                if (player.onGround) {
+                    player.vy = -11.6;
+                    player.onGround = false;
+                }
+            }
+
+            lvlBtns.forEach((btn, i) => btn.addEventListener("click", () => setLevel(i)));
+            canvas.addEventListener("pointerdown", () => {
+                jumpHeld = true;
+                triggerJump();
+            });
+            window.addEventListener("pointerup", () => { jumpHeld = false; });
+
+            function onKeyDown(e) {
+                if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+                    e.preventDefault();
+                    jumpHeld = true;
+                    triggerJump();
+                }
+            }
+            function onKeyUp(e) {
+                if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+                    jumpHeld = false;
+                }
+            }
+            window.addEventListener("keydown", onKeyDown);
+            window.addEventListener("keyup", onKeyUp);
+
+            function update() {
+                const lvl = levels[currentLevelIdx];
+                if (!player.dead && !player.won) {
+                    worldX += lvl.speed;
+                    player.vy += 0.64;
+                    player.y += player.vy;
+
+                    if (player.y >= groundY - size) {
+                        player.y = groundY - size;
+                        player.vy = 0;
+                        player.onGround = true;
+                        player.rot = Math.round(player.rot / (Math.PI / 2)) * (Math.PI / 2);
+                        if (jumpHeld) {
+                            player.vy = -11.6;
+                            player.onGround = false;
+                        }
+                    } else {
+                        player.rot += 0.14;
+                    }
+
+                    const px = player.x + worldX;
+                    const pLeft = px + 4;
+                    const pRight = px + size - 4;
+                    const pTop = player.y + 4;
+                    const pBottom = player.y + size - 2;
+
+                    for (const sx of lvl.spikes) {
+                        const sLeft = sx + 5;
+                        const sRight = sx + 23;
+                        const sTop = groundY - 24;
+                        if (pRight > sLeft && pLeft < sRight && pBottom > sTop && pTop < groundY) {
+                            player.dead = true;
+                            statusEl.textContent = "Crashed! Click or press Space to retry";
+                            break;
+                        }
+                    }
+
+                    if (!player.dead && px >= lvl.length) {
+                        player.won = true;
+                        if (currentLevelIdx < levels.length - 1) {
+                            statusEl.textContent = lvl.name + " Cleared! Click or press Space for Next";
+                        } else {
+                            statusEl.textContent = "All 3 Levels Cleared! Click or press Space to replay";
+                        }
+                    }
+                } else if (jumpHeld && (player.dead || player.won)) {
+                    if (player.won && currentLevelIdx < levels.length - 1) {
+                        jumpHeld = false;
+                        setLevel(currentLevelIdx + 1);
+                    } else {
+                        jumpHeld = false;
+                        resetPlayer();
+                    }
+                }
+            }
+
+            function draw() {
+                const lvl = levels[currentLevelIdx];
+                ctx.fillStyle = lvl.bg;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Ground
+                ctx.fillStyle = lvl.ground;
+                ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+                ctx.strokeStyle = lvl.accent;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, groundY);
+                ctx.lineTo(canvas.width, groundY);
+                ctx.stroke();
+
+                // Progress bar
+                const pct = Math.max(0, Math.min(1, (player.x + worldX) / lvl.length));
+                ctx.fillStyle = "#262c3a";
+                ctx.fillRect(16, 12, canvas.width - 32, 6);
+                ctx.fillStyle = lvl.accent;
+                ctx.fillRect(16, 12, (canvas.width - 32) * pct, 6);
+
+                // Spikes
+                for (const sx of lvl.spikes) {
+                    const screenX = sx - worldX + player.x;
+                    if (screenX > -40 && screenX < canvas.width + 40) {
+                        ctx.fillStyle = "#f43f5e";
+                        ctx.beginPath();
+                        ctx.moveTo(screenX, groundY);
+                        ctx.lineTo(screenX + 14, groundY - 26);
+                        ctx.lineTo(screenX + 28, groundY);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+
+                // Finish line
+                const finishX = lvl.length - worldX + player.x;
+                if (finishX > -30 && finishX < canvas.width + 30) {
+                    ctx.fillStyle = "#22c55e";
+                    ctx.fillRect(finishX, 40, 6, groundY - 40);
+                }
+
+                // Player cube
+                ctx.save();
+                ctx.translate(player.x + size / 2, player.y + size / 2);
+                ctx.rotate(player.rot);
+                ctx.fillStyle = player.dead ? "#ef4444" : lvl.accent;
+                ctx.fillRect(-size / 2, -size / 2, size, size);
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-size / 2 + 4, -size / 2 + 4, size - 8, size - 8);
+                ctx.restore();
+            }
+
+            function loop() {
+                update();
+                draw();
+                requestAnimationFrame(loop);
+            }
+            loop();
+        })();
+        </script>
+        """,
+        height=315,
+    )
+
+# -----------------------------------------------------------------------------
 # 5. TOP-RIGHT AUTHENTICATION / PROFILE
 # -----------------------------------------------------------------------------
 if st.session_state.logged_in_user:
@@ -818,6 +1219,9 @@ def render_secret_code_panel():
     if st.session_state.easter_egg_status:
         st.caption(st.session_state.easter_egg_status)
 
+    if st.session_state.gd_game_open:
+        render_geometry_dash_game()
+
 # -----------------------------------------------------------------------------
 # 8. MAIN CHAT UI & SMART CODE RENDERER
 # -----------------------------------------------------------------------------
@@ -825,6 +1229,10 @@ try:
     if st.session_state.gravity_mode_active:
         render_gravity_physics_overlay()
         st.session_state.gravity_mode_active = False
+
+    if st.session_state.banana_rain_active:
+        render_banana_rain_overlay()
+        st.session_state.banana_rain_active = False
 
     def render_kai_header(placeholder=None, loading=False):
         status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
@@ -937,6 +1345,13 @@ try:
             st.rerun()
         elif cleaned_code_trigger == "risinudino":
             st.session_state.gravity_mode_active = True
+            st.rerun()
+        elif cleaned_code_trigger == "bananavidul":
+            st.session_state.banana_rain_active = True
+            st.rerun()
+        elif cleaned_code_trigger == "subtocakekinggd":
+            st.session_state.easter_egg_unlocked = True
+            st.session_state.gd_game_open = True
             st.rerun()
 
         api_content = prompt
