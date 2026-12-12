@@ -279,13 +279,13 @@ def apply_easter_egg_code(raw_code):
         return False
     if code == "risinudino":
         st.session_state.gravity_mode_active = True
-        st.session_state.easter_egg_status = "Gravity active."
+        st.session_state.easter_egg_status = ""
         return True
     if code == "lock":
         st.session_state.easter_egg_unlocked = False
         st.session_state.easter_egg_status = ""
         return True
-    st.session_state.easter_egg_status = "Unknown code."
+    st.session_state.easter_egg_status = "Invalid code."
     return False
 
 st.markdown(
@@ -386,7 +386,7 @@ st.markdown(
 )
 
 # -----------------------------------------------------------------------------
-# 4.5 GRAVITY & THROW PHYSICS OVERLAY (TRIGGER: risinudino)
+# 4.5 GRAVITY & THROW PHYSICS OVERLAY
 # -----------------------------------------------------------------------------
 def render_gravity_physics_overlay():
     components.html(
@@ -413,7 +413,6 @@ def render_gravity_physics_overlay():
             const closeBtn = parentDoc.createElement("button");
             closeBtn.id = "kai-gravity-close";
             closeBtn.innerHTML = "✕";
-            closeBtn.title = "Stop Gravity (✕)";
             closeBtn.style.cssText = `
                 position: fixed;
                 top: 16px;
@@ -434,26 +433,6 @@ def render_gravity_physics_overlay():
                 box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
             `;
 
-            const banner = parentDoc.createElement("div");
-            banner.textContent = "GRAVITY ACTIVE (risinudino) — Grab & throw UI elements • Click ✕ to stop";
-            banner.style.cssText = `
-                position: fixed;
-                top: 18px;
-                left: 50%;
-                transform: translateX(-50%);
-                z-index: 2147483646;
-                background: rgba(30, 31, 32, 0.92);
-                color: #a8c7fa;
-                border: 1px solid #4285f4;
-                padding: 6px 14px;
-                border-radius: 999px;
-                font-size: 12px;
-                font-weight: 600;
-                pointer-events: none;
-                white-space: nowrap;
-            `;
-
-            overlay.appendChild(banner);
             overlay.appendChild(closeBtn);
             parentDoc.body.appendChild(overlay);
 
@@ -817,25 +796,21 @@ with st.sidebar:
         st.info("Please log in to save chat history.")
 
 # -----------------------------------------------------------------------------
-# 7. SECRET EASTER EGG PANEL (ONLY OPENS WHEN justhavingfun123 IS TYPED IN CHAT)
+# 7. SECRET CODE PANEL (NO HINTS OR CODE SPOILERS)
 # -----------------------------------------------------------------------------
 def render_secret_code_panel():
     st.markdown(
         """
-        <div style="background: linear-gradient(135deg, #161b22 0%, #1e1f20 100%); border: 1px solid #4285f4; border-radius: 16px; padding: 18px 20px; margin-bottom: 1.5rem;">
-            <div style="display: flex; align-items: center; justify-content: space-between;">
-                <span style="color: #a8c7fa; font-weight: 700; font-size: 1.05rem;">🕵️ SECRET CODE PANEL</span>
-                <span style="color: #8e9196; font-size: 0.78rem;">justhavingfun123</span>
-            </div>
-            <p style="color: #b0b3b8; font-size: 0.86rem; margin: 6px 0 0 0;">Type a secret code below (<code>risinudino</code> for gravity, <code>lock</code> to close).</p>
+        <div style="background: linear-gradient(135deg, #161b22 0%, #1e1f20 100%); border: 1px solid #4285f4; border-radius: 16px; padding: 16px 20px; margin-bottom: 1.5rem;">
+            <span style="color: #a8c7fa; font-weight: 700; font-size: 1.05rem;">🕵️ SECRET CODE PANEL</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     with st.form(key="easter_egg_code_entry_form", clear_on_submit=True):
-        typed_code = st.text_input("Secret code:", placeholder="Type secret code here...")
-        submitted_code = st.form_submit_button("Enter Code", use_container_width=True, type="primary")
+        typed_code = st.text_input("Code:", placeholder="Enter code...")
+        submitted_code = st.form_submit_button("Enter", use_container_width=True, type="primary")
         if submitted_code:
             apply_easter_egg_code(typed_code)
             st.rerun()
