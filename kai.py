@@ -14,7 +14,6 @@ import smtplib
 import zipfile
 import sys
 import traceback
-from contextlib import redirect_stdout
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from PIL import Image, ImageDraw, ImageFont
@@ -271,7 +270,6 @@ if "messages" not in st.session_state: st.session_state.messages = []
 if "current_session_id" not in st.session_state: st.session_state.current_session_id = str(uuid.uuid4())
 if "kai_view_active" not in st.session_state: st.session_state.kai_view_active = False
 if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_unlocked = False
-if "easter_egg_code_output" not in st.session_state: st.session_state.easter_egg_code_output = ""
 if "gravity_mode_active" not in st.session_state: st.session_state.gravity_mode_active = False
 if "easter_egg_status" not in st.session_state: st.session_state.easter_egg_status = ""
 
@@ -285,7 +283,6 @@ def apply_easter_egg_code(raw_code):
         return True
     if code == "lock":
         st.session_state.easter_egg_unlocked = False
-        st.session_state.easter_egg_code_output = ""
         st.session_state.easter_egg_status = ""
         return True
     st.session_state.easter_egg_status = "Unknown code."
@@ -327,7 +324,7 @@ st.markdown(
         border-color: #9b72cb !important; background-color: #282a2c !important;
     }
     
-    [data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea {
+    [data-testid="stTextInput"] input {
         border-radius: 8px !important; border: 1px solid #3e4145 !important;
         background-color: #1a1b1c !important; color: #ffffff !important;
     }
@@ -830,7 +827,7 @@ def render_secret_code_panel():
                 <span style="color: #a8c7fa; font-weight: 700; font-size: 1.05rem;">🕵️ SECRET CODE PANEL</span>
                 <span style="color: #8e9196; font-size: 0.78rem;">justhavingfun123</span>
             </div>
-            <p style="color: #b0b3b8; font-size: 0.86rem; margin: 6px 0 0 0;">Type a secret code below (like <code>risinudino</code> for gravity or <code>lock</code> to close) or run Python.</p>
+            <p style="color: #b0b3b8; font-size: 0.86rem; margin: 6px 0 0 0;">Type a secret code below (<code>risinudino</code> for gravity, <code>lock</code> to close).</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -845,32 +842,6 @@ def render_secret_code_panel():
 
     if st.session_state.easter_egg_status:
         st.caption(st.session_state.easter_egg_status)
-
-    with st.form(key="secret_code_runner_form", clear_on_submit=False):
-        secret_py = st.text_area(
-            "Python snippet:",
-            value=st.session_state.get(
-                "secret_code_draft",
-                'print("KAI Secret Console Active!")\nprint("Result:", 7 * 13)',
-            ),
-            height=120,
-            key="secret_py_textarea",
-        )
-        run_submitted = st.form_submit_button("Run Python Snippet", use_container_width=True, type="primary")
-
-    if run_submitted:
-        st.session_state["secret_code_draft"] = secret_py
-        buf = io.StringIO()
-        try:
-            with redirect_stdout(buf):
-                exec(secret_py, {"__builtins__": __builtins__, "sys": sys})
-            out = buf.getvalue()
-            st.session_state.easter_egg_code_output = out if out.strip() else "Executed with no output."
-        except Exception as e:
-            st.session_state.easter_egg_code_output = f"Error: {e}"
-
-    if st.session_state.easter_egg_code_output:
-        st.code(st.session_state.easter_egg_code_output, language="text")
 
 # -----------------------------------------------------------------------------
 # 8. MAIN CHAT UI & SMART CODE RENDERER
@@ -915,6 +886,7 @@ try:
 
             if raw_lang in ["python", "py", ""]:
                 if st.button(f"▶️ Run Code (#{block_num})", key=f"btn_run_py_{msg_idx}_{i}"):
+                    from contextlib import redirect_stdout
                     buf = io.StringIO()
                     try:
                         with redirect_stdout(buf):
