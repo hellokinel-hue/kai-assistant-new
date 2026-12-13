@@ -272,7 +272,9 @@ if "kai_view_active" not in st.session_state: st.session_state.kai_view_active =
 if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_unlocked = False
 if "gravity_mode_active" not in st.session_state: st.session_state.gravity_mode_active = False
 if "banana_rain_active" not in st.session_state: st.session_state.banana_rain_active = False
+if "volcano_burn_active" not in st.session_state: st.session_state.volcano_burn_active = False
 if "gd_game_open" not in st.session_state: st.session_state.gd_game_open = False
+if "gorilla_game_open" not in st.session_state: st.session_state.gorilla_game_open = False
 if "easter_egg_status" not in st.session_state: st.session_state.easter_egg_status = ""
 
 def apply_easter_egg_code(raw_code):
@@ -287,13 +289,24 @@ def apply_easter_egg_code(raw_code):
         st.session_state.banana_rain_active = True
         st.session_state.easter_egg_status = ""
         return True
+    if code == "volcanodumb":
+        st.session_state.volcano_burn_active = True
+        st.session_state.easter_egg_status = ""
+        return True
     if code == "subtocakekinggd":
         st.session_state.gd_game_open = True
+        st.session_state.gorilla_game_open = False
+        st.session_state.easter_egg_status = ""
+        return True
+    if code == "gorrilacapper":
+        st.session_state.gorilla_game_open = True
+        st.session_state.gd_game_open = False
         st.session_state.easter_egg_status = ""
         return True
     if code == "lock":
         st.session_state.easter_egg_unlocked = False
         st.session_state.gd_game_open = False
+        st.session_state.gorilla_game_open = False
         st.session_state.easter_egg_status = ""
         return True
     st.session_state.easter_egg_status = "Invalid code."
@@ -831,6 +844,170 @@ def render_banana_rain_overlay():
     )
 
 # -----------------------------------------------------------------------------
+# 4.65 VOLCANO SCREEN BURN OVERLAY (TRIGGER: volcanodumb)
+# -----------------------------------------------------------------------------
+def render_volcano_burn_overlay():
+    components.html(
+        """
+        <script>
+        (function() {
+            const parentDoc = window.parent.document;
+            const existing = parentDoc.getElementById("kai-volcano-overlay");
+            if (existing) existing.remove();
+
+            const overlay = parentDoc.createElement("div");
+            overlay.id = "kai-volcano-overlay";
+            overlay.style.cssText = `
+                position: fixed;
+                inset: 0;
+                z-index: 2147483640;
+                pointer-events: none;
+                overflow: hidden;
+                background: radial-gradient(circle at 50% 100%, rgba(255, 90, 0, 0.34), rgba(140, 15, 0, 0.18) 55%, rgba(255, 60, 0, 0.25) 100%);
+                box-shadow: inset 0 0 95px rgba(255, 69, 0, 0.85), inset 0 -40px 120px rgba(255, 140, 0, 0.7);
+            `;
+
+            const canvas = parentDoc.createElement("canvas");
+            canvas.style.cssText = `
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+            `;
+            overlay.appendChild(canvas);
+
+            const closeBtn = parentDoc.createElement("button");
+            closeBtn.id = "kai-volcano-close";
+            closeBtn.innerHTML = "✕";
+            closeBtn.style.cssText = `
+                position: fixed;
+                top: 16px;
+                right: 18px;
+                z-index: 2147483647;
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                border: 2px solid #ff6b2b;
+                background: #1e1f20;
+                color: #ffffff;
+                font-size: 20px;
+                font-weight: 700;
+                cursor: pointer;
+                pointer-events: auto;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.75);
+            `;
+            overlay.appendChild(closeBtn);
+            parentDoc.body.appendChild(overlay);
+
+            const ctx = canvas.getContext("2d");
+            let stopped = false;
+            let rafId = null;
+
+            function resize() {
+                canvas.width = window.parent.innerWidth;
+                canvas.height = window.parent.innerHeight;
+            }
+            resize();
+            window.parent.addEventListener("resize", resize);
+
+            const flames = [];
+            function spawnFlame(fromBottom) {
+                const w = canvas.width;
+                const h = canvas.height;
+                flames.push({
+                    x: Math.random() * w,
+                    y: fromBottom ? h + 20 : Math.random() * h,
+                    vx: (Math.random() - 0.5) * 1.8,
+                    vy: -(2.5 + Math.random() * 5.2),
+                    size: 18 + Math.random() * 42,
+                    life: 1,
+                    decay: 0.008 + Math.random() * 0.012,
+                    isEmber: Math.random() < 0.35
+                });
+            }
+
+            for (let i = 0; i < 95; i++) spawnFlame(false);
+
+            function stopBurn() {
+                if (stopped) return;
+                stopped = true;
+                if (rafId) cancelAnimationFrame(rafId);
+                window.parent.removeEventListener("resize", resize);
+                overlay.remove();
+            }
+
+            closeBtn.addEventListener("pointerdown", (e) => {
+                e.stopPropagation();
+                stopBurn();
+            });
+            closeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                stopBurn();
+            });
+
+            function step() {
+                if (stopped) return;
+                const w = canvas.width;
+                const h = canvas.height;
+
+                ctx.clearRect(0, 0, w, h);
+
+                // Lava floor glow
+                const lavaGrad = ctx.createLinearGradient(0, h - 140, 0, h);
+                lavaGrad.addColorStop(0, "rgba(255, 69, 0, 0)");
+                lavaGrad.addColorStop(0.5, "rgba(255, 94, 0, 0.45)");
+                lavaGrad.addColorStop(1, "rgba(255, 210, 40, 0.85)");
+                ctx.fillStyle = lavaGrad;
+                ctx.fillRect(0, h - 140, w, 140);
+
+                while (flames.length < 130) spawnFlame(true);
+
+                ctx.globalCompositeOperation = "lighter";
+                for (let i = flames.length - 1; i >= 0; i--) {
+                    const p = flames[i];
+                    p.x += p.vx + Math.sin(p.y * 0.025) * 0.6;
+                    p.y += p.vy;
+                    p.life -= p.decay;
+
+                    if (p.life <= 0 || p.y < -60) {
+                        flames.splice(i, 1);
+                        continue;
+                    }
+
+                    if (p.isEmber) {
+                        ctx.fillStyle = `rgba(255, 220, 90, ${p.life})`;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, Math.max(2, p.size * 0.1), 0, Math.PI * 2);
+                        ctx.fill();
+                    } else {
+                        const r = p.size * p.life;
+                        const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, Math.max(4, r));
+                        grad.addColorStop(0, `rgba(255, 245, 160, ${p.life * 0.9})`);
+                        grad.addColorStop(0.45, `rgba(255, 105, 0, ${p.life * 0.75})`);
+                        grad.addColorStop(1, "rgba(180, 15, 0, 0)");
+                        ctx.fillStyle = grad;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, Math.max(4, r), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                ctx.globalCompositeOperation = "source-over";
+
+                rafId = requestAnimationFrame(step);
+            }
+
+            rafId = requestAnimationFrame(step);
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+# -----------------------------------------------------------------------------
 # 4.7 GEOMETRY DASH GAME (FIXED TIMESTEP + FAIR HITBOXES, 3 LEVELS)
 # -----------------------------------------------------------------------------
 def render_geometry_dash_game():
@@ -994,7 +1171,6 @@ def render_geometry_dash_game():
                     player.rot += 8.2 * dt;
                 }
 
-                // Forgiving inner hitbox so near-misses feel fair
                 const pLeft = player.x + 7;
                 const pRight = player.x + size - 7;
                 const pTop = player.y + 7;
@@ -1096,6 +1272,177 @@ def render_geometry_dash_game():
         </script>
         """,
         height=315,
+    )
+
+# -----------------------------------------------------------------------------
+# 4.8 GORILLA CAPPER RUNNER GAME (TRIGGER: gorrilacapper)
+# -----------------------------------------------------------------------------
+def render_gorilla_capper_game():
+    components.html(
+        """
+        <div style="background:#131a15;border:1px solid #2e4a36;border-radius:14px;padding:12px;color:#fff;font-family:sans-serif;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <span style="font-weight:700;color:#86efac;font-size:14px;">🦍 GORILLA CAPPER</span>
+                <span id="gc-score" style="font-size:13px;color:#fde047;font-weight:700;">Score: 0 | Best: 0</span>
+            </div>
+            <canvas id="gc-canvas" width="680" height="230" style="width:100%;height:230px;display:block;border-radius:10px;background:#0c120e;cursor:pointer;"></canvas>
+        </div>
+        <script>
+        (function() {
+            const canvas = document.getElementById("gc-canvas");
+            const ctx = canvas.getContext("2d");
+            const scoreEl = document.getElementById("gc-score");
+
+            const groundY = 188;
+            const gorilla = {
+                x: 78,
+                y: groundY - 40,
+                w: 36,
+                h: 40,
+                vy: 0,
+                onGround: true
+            };
+
+            let caps = [];
+            let score = 0;
+            let best = 0;
+            let speed = 320;
+            let spawnTimer = 1.1;
+            let gameOver = false;
+            let lastTime = performance.now();
+
+            function resetGame() {
+                gorilla.y = groundY - gorilla.h;
+                gorilla.vy = 0;
+                gorilla.onGround = true;
+                caps = [];
+                score = 0;
+                speed = 320;
+                spawnTimer = 1.0;
+                gameOver = false;
+                lastTime = performance.now();
+            }
+
+            function jump() {
+                if (gameOver) {
+                    resetGame();
+                    return;
+                }
+                if (gorilla.onGround) {
+                    gorilla.vy = -690;
+                    gorilla.onGround = false;
+                }
+            }
+
+            canvas.addEventListener("pointerdown", jump);
+            window.addEventListener("keydown", (e) => {
+                if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+                    e.preventDefault();
+                    jump();
+                }
+            });
+
+            function update(dt) {
+                if (gameOver) return;
+
+                score += dt * 12;
+                speed = Math.min(620, 320 + score * 0.9);
+                if (score > best) best = score;
+                scoreEl.textContent = `Score: ${Math.floor(score)} | Best: ${Math.floor(best)}`;
+
+                gorilla.vy += 2200 * dt;
+                gorilla.y += gorilla.vy * dt;
+                if (gorilla.y >= groundY - gorilla.h) {
+                    gorilla.y = groundY - gorilla.h;
+                    gorilla.vy = 0;
+                    gorilla.onGround = true;
+                }
+
+                spawnTimer -= dt;
+                if (spawnTimer <= 0) {
+                    const tall = Math.random() < 0.32;
+                    caps.push({
+                        x: canvas.width + 30,
+                        y: groundY - (tall ? 34 : 24),
+                        w: tall ? 34 : 28,
+                        h: tall ? 34 : 24
+                    });
+                    spawnTimer = Math.max(0.68, 1.45 - score * 0.002 + Math.random() * 0.55);
+                }
+
+                const gLeft = gorilla.x + 8;
+                const gRight = gorilla.x + gorilla.w - 8;
+                const gTop = gorilla.y + 8;
+                const gBottom = gorilla.y + gorilla.h - 4;
+
+                for (let i = caps.length - 1; i >= 0; i--) {
+                    const c = caps[i];
+                    c.x -= speed * dt;
+                    if (c.x + c.w < -20) {
+                        caps.splice(i, 1);
+                        continue;
+                    }
+
+                    const cLeft = c.x + 5;
+                    const cRight = c.x + c.w - 5;
+                    const cTop = c.y + 5;
+                    const cBottom = c.y + c.h;
+
+                    if (gRight > cLeft && gLeft < cRight && gBottom > cTop && gTop < cBottom) {
+                        gameOver = true;
+                    }
+                }
+            }
+
+            function draw() {
+                ctx.fillStyle = "#0c120e";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Ground
+                ctx.fillStyle = "#1b2e20";
+                ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+                ctx.strokeStyle = "#4ade80";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, groundY);
+                ctx.lineTo(canvas.width, groundY);
+                ctx.stroke();
+
+                // Gorilla emoji sprite
+                ctx.font = "36px serif";
+                ctx.textBaseline = "bottom";
+                ctx.fillText("🦍", gorilla.x - 2, gorilla.y + gorilla.h + 2);
+
+                // Caps
+                for (const c of caps) {
+                    ctx.font = `${c.h + 4}px serif`;
+                    ctx.textBaseline = "bottom";
+                    ctx.fillText("🧢", c.x - 2, c.y + c.h + 2);
+                }
+
+                if (gameOver) {
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "bold 22px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText("CAPPED! Click or Press Space to Retry", canvas.width / 2, canvas.height / 2);
+                    ctx.textAlign = "start";
+                }
+            }
+
+            function loop(now) {
+                const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+                lastTime = now;
+                update(dt);
+                draw();
+                requestAnimationFrame(loop);
+            }
+            requestAnimationFrame(loop);
+        })();
+        </script>
+        """,
+        height=295,
     )
 
 # -----------------------------------------------------------------------------
@@ -1308,6 +1655,9 @@ def render_secret_code_panel():
     if st.session_state.gd_game_open:
         render_geometry_dash_game()
 
+    if st.session_state.gorilla_game_open:
+        render_gorilla_capper_game()
+
 # -----------------------------------------------------------------------------
 # 8. MAIN CHAT UI & SMART CODE RENDERER
 # -----------------------------------------------------------------------------
@@ -1319,6 +1669,10 @@ try:
     if st.session_state.banana_rain_active:
         render_banana_rain_overlay()
         st.session_state.banana_rain_active = False
+
+    if st.session_state.volcano_burn_active:
+        render_volcano_burn_overlay()
+        st.session_state.volcano_burn_active = False
 
     def render_kai_header(placeholder=None, loading=False):
         status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
@@ -1435,9 +1789,18 @@ try:
         elif cleaned_code_trigger == "bananavidul":
             st.session_state.banana_rain_active = True
             st.rerun()
+        elif cleaned_code_trigger == "volcanodumb":
+            st.session_state.volcano_burn_active = True
+            st.rerun()
         elif cleaned_code_trigger == "subtocakekinggd":
             st.session_state.easter_egg_unlocked = True
             st.session_state.gd_game_open = True
+            st.session_state.gorilla_game_open = False
+            st.rerun()
+        elif cleaned_code_trigger == "gorrilacapper":
+            st.session_state.easter_egg_unlocked = True
+            st.session_state.gorilla_game_open = True
+            st.session_state.gd_game_open = False
             st.rerun()
 
         api_content = prompt
