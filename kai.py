@@ -271,8 +271,8 @@ if "current_session_id" not in st.session_state: st.session_state.current_sessio
 if "kai_view_active" not in st.session_state: st.session_state.kai_view_active = False
 if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_unlocked = False
 if "gravity_mode_active" not in st.session_state: st.session_state.gravity_mode_active = False
-if "banana_rain_active" not in st.session_state: st.session_state.banana_rain_active = False
-if "volcano_burn_active" not in st.session_state: st.session_state.volcano_burn_active = False
+if "banana_persistent_active" not in st.session_state: st.session_state.banana_persistent_active = False
+if "volcano_persistent_active" not in st.session_state: st.session_state.volcano_persistent_active = False
 if "gd_game_open" not in st.session_state: st.session_state.gd_game_open = False
 if "gorilla_game_open" not in st.session_state: st.session_state.gorilla_game_open = False
 if "easter_egg_status" not in st.session_state: st.session_state.easter_egg_status = ""
@@ -286,11 +286,11 @@ def apply_easter_egg_code(raw_code):
         st.session_state.easter_egg_status = ""
         return True
     if code == "bananavidul":
-        st.session_state.banana_rain_active = True
+        st.session_state.banana_persistent_active = True
         st.session_state.easter_egg_status = ""
         return True
     if code == "volcanodumb":
-        st.session_state.volcano_burn_active = True
+        st.session_state.volcano_persistent_active = True
         st.session_state.easter_egg_status = ""
         return True
     if code == "subtocakekinggd":
@@ -410,7 +410,7 @@ st.markdown(
 )
 
 # -----------------------------------------------------------------------------
-# 4.5 GRAVITY & THROW PHYSICS OVERLAY WITH ELEMENT-TO-ELEMENT COLLISION
+# 4.5 REAL UI GRAVITY & MULTI-BODY COLLISION OVERLAY (risinudino)
 # -----------------------------------------------------------------------------
 def render_gravity_physics_overlay():
     components.html(
@@ -418,21 +418,10 @@ def render_gravity_physics_overlay():
         <script>
         (function() {
             const parentDoc = window.parent.document;
-            const existing = parentDoc.getElementById("kai-gravity-overlay");
-            if (existing) existing.remove();
-
-            const overlay = parentDoc.createElement("div");
-            overlay.id = "kai-gravity-overlay";
-            overlay.style.cssText = `
-                position: fixed;
-                inset: 0;
-                z-index: 2147483640;
-                background: rgba(10, 11, 14, 0.42);
-                backdrop-filter: blur(2px);
-                overflow: hidden;
-                user-select: none;
-                touch-action: none;
-            `;
+            const parentWin = window.parent;
+            if (parentWin.__kaiStopGravity) {
+                parentWin.__kaiStopGravity();
+            }
 
             const closeBtn = parentDoc.createElement("button");
             closeBtn.id = "kai-gravity-close";
@@ -454,63 +443,60 @@ def render_gravity_physics_overlay():
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.75);
             `;
-
-            overlay.appendChild(closeBtn);
-            parentDoc.body.appendChild(overlay);
+            parentDoc.body.appendChild(closeBtn);
 
             const selectors = [
-                "button",
+                "button:not(#kai-gravity-close):not(#kai-banana-close):not(#kai-volcano-close)",
                 "[data-testid='stChatInput']",
-                "[data-testid='stSidebar']",
                 "h1", "h2", "h3", "p",
                 "[data-testid='stCodeBlock']"
             ];
-            const candidates = Array.from(parentDoc.querySelectorAll(selectors.join(",")))
-                .filter(el => {
-                    if (el.id === "kai-gravity-close" || el.id === "kai-gravity-overlay") return false;
-                    if (el.closest("#kai-gravity-overlay")) return false;
-                    const rect = el.getBoundingClientRect();
-                    return rect.width > 20 && rect.height > 14 && rect.width < window.parent.innerWidth * 0.95;
-                })
-                .slice(0, 24);
 
-            const bodies = candidates.map(el => {
+            const uiElements = Array.from(parentDoc.querySelectorAll(selectors.join(",")))
+                .filter(el => {
+                    if (!el || el.id === "kai-gravity-close") return false;
+                    if (el.closest("#kai-banana-overlay") || el.closest("#kai-volcano-overlay")) return false;
+                    const rect = el.getBoundingClientRect();
+                    return (
+                        rect.width >= 24 &&
+                        rect.height >= 16 &&
+                        rect.width < parentWin.innerWidth * 0.92 &&
+                        rect.height < parentWin.innerHeight * 0.65
+                    );
+                })
+                .slice(0, 26);
+
+            const bodies = uiElements.map(el => {
                 const rect = el.getBoundingClientRect();
-                const clone = el.cloneNode(true);
-                clone.style.cssText = `
-                    position: fixed;
-                    left: 0px;
-                    top: 0px;
-                    width: ${rect.width}px;
-                    height: ${rect.height}px;
-                    margin: 0;
-                    z-index: 2147483642;
-                    cursor: grab;
-                    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
-                    border-radius: 10px;
-                    background: #1e1f20;
-                    color: #e3e3e3;
-                    overflow: hidden;
-                    transform: translate3d(${rect.left}px, ${rect.top}px, 0px) rotate(0deg);
-                    will-change: transform;
-                `;
-                overlay.appendChild(clone);
-                const radius = Math.max(12, Math.min(rect.width, rect.height) * 0.48);
-                const mass = Math.max(1, (rect.width * rect.height) / 3500);
+                const origStyle = el.getAttribute("style") || "";
+                const radius = Math.max(12, Math.hypot(rect.width, rect.height) * 0.36);
+                const mass = Math.max(1.2, (rect.width * rect.height) / 3600);
+
+                el.style.position = "fixed";
+                el.style.left = "0px";
+                el.style.top = "0px";
+                el.style.width = rect.width + "px";
+                el.style.margin = "0";
+                el.style.zIndex = "2147483641";
+                el.style.cursor = "grab";
+                el.style.willChange = "transform";
+                el.style.touchAction = "none";
+
                 return {
-                    el: clone,
+                    el,
+                    origStyle,
                     x: rect.left,
                     y: rect.top,
                     w: rect.width,
                     h: rect.height,
                     r: radius,
-                    mass: mass,
-                    vx: (Math.random() - 0.5) * 3,
-                    vy: -1 - Math.random() * 2,
+                    mass,
+                    vx: (Math.random() - 0.5) * 4.5,
+                    vy: -2.2 - Math.random() * 3.5,
                     angle: 0,
-                    vAngle: (Math.random() - 0.5) * 0.04,
+                    vAngle: (Math.random() - 0.5) * 0.05,
                     dragging: false,
                     lastX: 0,
                     lastY: 0,
@@ -524,24 +510,42 @@ def render_gravity_physics_overlay():
             let rafId = null;
             let stopped = false;
 
-            function stopGravity() {
-                if (stopped) return;
-                stopped = true;
-                if (rafId) cancelAnimationFrame(rafId);
-                overlay.remove();
+            function onPointerMove(e) {
+                if (!activeBody || !activeBody.dragging) return;
+                const now = performance.now();
+                const dt = Math.max(8, now - activeBody.lastT);
+                const newX = e.clientX - offsetX;
+                const newY = e.clientY - offsetY;
+                activeBody.vx = ((e.clientX - activeBody.lastX) / dt) * 16;
+                activeBody.vy = ((e.clientY - activeBody.lastY) / dt) * 16;
+                activeBody.x = newX;
+                activeBody.y = newY;
+                activeBody.lastX = e.clientX;
+                activeBody.lastY = e.clientY;
+                activeBody.lastT = now;
             }
 
-            closeBtn.addEventListener("pointerdown", (e) => {
-                e.stopPropagation();
-                stopGravity();
-            });
-            closeBtn.addEventListener("click", (e) => {
-                e.stopPropagation();
-                stopGravity();
-            });
+            function onPointerUp() {
+                if (!activeBody) return;
+                activeBody.dragging = false;
+                activeBody.el.style.cursor = "grab";
+                activeBody.el.style.zIndex = "2147483641";
+                activeBody.vx = Math.max(-36, Math.min(36, activeBody.vx));
+                activeBody.vy = Math.max(-36, Math.min(36, activeBody.vy));
+                activeBody.vAngle = activeBody.vx * 0.0045;
+                activeBody = null;
+            }
 
+            function onKeyDown(e) {
+                if (e.key === "x" || e.key === "X" || e.key === "Escape") {
+                    stopGravity();
+                }
+            }
+
+            const handlers = [];
             bodies.forEach(b => {
-                b.el.addEventListener("pointerdown", (e) => {
+                const downHandler = (e) => {
+                    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
                     e.preventDefault();
                     e.stopPropagation();
                     activeBody = b;
@@ -556,93 +560,105 @@ def render_gravity_physics_overlay():
                     b.lastT = performance.now();
                     b.vx = 0;
                     b.vy = 0;
-                });
+                };
+                b.el.addEventListener("pointerdown", downHandler);
+                handlers.push({ el: b.el, fn: downHandler });
             });
 
-            window.parent.addEventListener("pointermove", (e) => {
-                if (!activeBody || !activeBody.dragging) return;
-                const now = performance.now();
-                const dt = Math.max(8, now - activeBody.lastT);
-                const newX = e.clientX - offsetX;
-                const newY = e.clientY - offsetY;
-                activeBody.vx = ((e.clientX - activeBody.lastX) / dt) * 16;
-                activeBody.vy = ((e.clientY - activeBody.lastY) / dt) * 16;
-                activeBody.x = newX;
-                activeBody.y = newY;
-                activeBody.lastX = e.clientX;
-                activeBody.lastY = e.clientY;
-                activeBody.lastT = now;
-            }, { passive: true });
+            parentWin.addEventListener("pointermove", onPointerMove, { passive: true });
+            parentWin.addEventListener("pointerup", onPointerUp);
+            parentWin.addEventListener("pointercancel", onPointerUp);
+            parentWin.addEventListener("keydown", onKeyDown);
 
-            function releaseBody() {
-                if (!activeBody) return;
-                activeBody.dragging = false;
-                activeBody.el.style.cursor = "grab";
-                activeBody.el.style.zIndex = "2147483642";
-                activeBody.vx = Math.max(-35, Math.min(35, activeBody.vx));
-                activeBody.vy = Math.max(-35, Math.min(35, activeBody.vy));
-                activeBody.vAngle = activeBody.vx * 0.004;
-                activeBody = null;
+            function stopGravity() {
+                if (stopped) return;
+                stopped = true;
+                if (rafId) cancelAnimationFrame(rafId);
+                parentWin.removeEventListener("pointermove", onPointerMove);
+                parentWin.removeEventListener("pointerup", onPointerUp);
+                parentWin.removeEventListener("pointercancel", onPointerUp);
+                parentWin.removeEventListener("keydown", onKeyDown);
+                for (const h of handlers) {
+                    h.el.removeEventListener("pointerdown", h.fn);
+                }
+                for (const b of bodies) {
+                    if (b.origStyle) {
+                        b.el.setAttribute("style", b.origStyle);
+                    } else {
+                        b.el.removeAttribute("style");
+                    }
+                }
+                if (closeBtn.parentNode) closeBtn.remove();
+                if (parentWin.__kaiStopGravity === stopGravity) {
+                    delete parentWin.__kaiStopGravity;
+                }
             }
 
-            window.parent.addEventListener("pointerup", releaseBody);
-            window.parent.addEventListener("pointercancel", releaseBody);
+            parentWin.__kaiStopGravity = stopGravity;
+            closeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                stopGravity();
+            });
 
             function resolveCollisions() {
-                const restitution = 0.72;
-                for (let i = 0; i < bodies.length; i++) {
-                    for (let j = i + 1; j < bodies.length; j++) {
-                        const a = bodies[i];
-                        const b = bodies[j];
-                        const ax = a.x + a.w * 0.5;
-                        const ay = a.y + a.h * 0.5;
-                        const bx = b.x + b.w * 0.5;
-                        const by = b.y + b.h * 0.5;
+                const restitution = 0.78;
+                for (let iter = 0; iter < 2; iter++) {
+                    for (let i = 0; i < bodies.length; i++) {
+                        for (let j = i + 1; j < bodies.length; j++) {
+                            const a = bodies[i];
+                            const b = bodies[j];
+                            const ax = a.x + a.w * 0.5;
+                            const ay = a.y + a.h * 0.5;
+                            const bx = b.x + b.w * 0.5;
+                            const by = b.y + b.h * 0.5;
 
-                        const dx = bx - ax;
-                        const dy = by - ay;
-                        const dist = Math.hypot(dx, dy) || 0.001;
-                        const minDist = a.r + b.r;
+                            const dx = bx - ax;
+                            const dy = by - ay;
+                            const dist = Math.hypot(dx, dy) || 0.001;
+                            const minDist = a.r + b.r;
 
-                        if (dist < minDist) {
-                            const nx = dx / dist;
-                            const ny = dy / dist;
-                            const overlap = minDist - dist;
+                            if (dist < minDist) {
+                                const nx = dx / dist;
+                                const ny = dy / dist;
+                                const overlap = minDist - dist;
 
-                            const invMassA = a.dragging ? 0 : 1 / a.mass;
-                            const invMassB = b.dragging ? 0 : 1 / b.mass;
-                            const invMassSum = invMassA + invMassB;
-                            if (invMassSum === 0) continue;
+                                const invMassA = a.dragging ? 0 : 1 / a.mass;
+                                const invMassB = b.dragging ? 0 : 1 / b.mass;
+                                const invMassSum = invMassA + invMassB;
+                                if (invMassSum === 0) continue;
 
-                            const corrA = (overlap * (invMassA / invMassSum)) * 0.85;
-                            const corrB = (overlap * (invMassB / invMassSum)) * 0.85;
-
-                            if (!a.dragging) {
-                                a.x -= nx * corrA;
-                                a.y -= ny * corrA;
-                            }
-                            if (!b.dragging) {
-                                b.x += nx * corrB;
-                                b.y += ny * corrB;
-                            }
-
-                            const rvx = b.vx - a.vx;
-                            const rvy = b.vy - a.vy;
-                            const velAlongNormal = rvx * nx + rvy * ny;
-                            if (velAlongNormal < 0) {
-                                const impulseMag = (-(1 + restitution) * velAlongNormal) / invMassSum;
-                                const ix = impulseMag * nx;
-                                const iy = impulseMag * ny;
+                                const corrA = overlap * (invMassA / invMassSum);
+                                const corrB = overlap * (invMassB / invMassSum);
 
                                 if (!a.dragging) {
-                                    a.vx -= ix * invMassA;
-                                    a.vy -= iy * invMassA;
-                                    a.vAngle += (-nx * iy + ny * ix) * 0.0006;
+                                    a.x -= nx * corrA;
+                                    a.y -= ny * corrA;
                                 }
                                 if (!b.dragging) {
-                                    b.vx += ix * invMassB;
-                                    b.vy += iy * invMassB;
-                                    b.vAngle -= (-nx * iy + ny * ix) * 0.0006;
+                                    b.x += nx * corrB;
+                                    b.y += ny * corrB;
+                                }
+
+                                if (iter === 0) {
+                                    const rvx = b.vx - a.vx;
+                                    const rvy = b.vy - a.vy;
+                                    const velAlongNormal = rvx * nx + rvy * ny;
+                                    if (velAlongNormal < 0) {
+                                        const impulseMag = (-(1 + restitution) * velAlongNormal) / invMassSum;
+                                        const ix = impulseMag * nx;
+                                        const iy = impulseMag * ny;
+
+                                        if (!a.dragging) {
+                                            a.vx -= ix * invMassA;
+                                            a.vy -= iy * invMassA;
+                                            a.vAngle += (-nx * iy + ny * ix) * 0.0008;
+                                        }
+                                        if (!b.dragging) {
+                                            b.vx += ix * invMassB;
+                                            b.vy += iy * invMassB;
+                                            b.vAngle -= (-nx * iy + ny * ix) * 0.0008;
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -650,14 +666,14 @@ def render_gravity_physics_overlay():
                 }
             }
 
-            const gravity = 0.58;
-            const bounce = 0.66;
+            const gravity = 0.62;
+            const bounce = 0.68;
             const friction = 0.992;
 
             function step() {
                 if (stopped) return;
-                const vw = window.parent.innerWidth;
-                const vh = window.parent.innerHeight;
+                const vw = parentWin.innerWidth;
+                const vh = parentWin.innerHeight;
 
                 for (const b of bodies) {
                     if (!b.dragging) {
@@ -673,7 +689,7 @@ def render_gravity_physics_overlay():
                             b.y = vh - b.h;
                             b.vy = -b.vy * bounce;
                             b.vx *= 0.88;
-                            b.vAngle *= 0.8;
+                            b.vAngle *= 0.82;
                             if (Math.abs(b.vy) < 1.1) b.vy = 0;
                         }
                         if (b.y < 0) {
@@ -710,7 +726,7 @@ def render_gravity_physics_overlay():
     )
 
 # -----------------------------------------------------------------------------
-# 4.6 FALLING BANANAS OVERLAY
+# 4.6 PERSISTENT FALLING BANANAS OVERLAY (bananavidul)
 # -----------------------------------------------------------------------------
 def render_banana_rain_overlay():
     components.html(
@@ -718,8 +734,8 @@ def render_banana_rain_overlay():
         <script>
         (function() {
             const parentDoc = window.parent.document;
-            const existing = parentDoc.getElementById("kai-banana-overlay");
-            if (existing) existing.remove();
+            const parentWin = window.parent;
+            if (parentDoc.getElementById("kai-banana-overlay")) return;
 
             const overlay = parentDoc.createElement("div");
             overlay.id = "kai-banana-overlay";
@@ -737,7 +753,7 @@ def render_banana_rain_overlay():
             closeBtn.style.cssText = `
                 position: fixed;
                 top: 16px;
-                right: 18px;
+                right: 72px;
                 z-index: 2147483647;
                 width: 44px;
                 height: 44px;
@@ -764,7 +780,7 @@ def render_banana_rain_overlay():
             const bananas = [];
 
             function spawnBanana() {
-                const vw = window.parent.innerWidth;
+                const vw = parentWin.innerWidth;
                 const el = parentDoc.createElement("div");
                 const size = 28 + Math.random() * 22;
                 el.textContent = "🍌";
@@ -790,17 +806,25 @@ def render_banana_rain_overlay():
                 });
             }
 
+            function onKeyDown(e) {
+                if (e.key === "x" || e.key === "X") {
+                    stopBananas();
+                }
+            }
+
             function stopBananas() {
                 if (stopped) return;
                 stopped = true;
                 if (rafId) cancelAnimationFrame(rafId);
-                overlay.remove();
+                parentWin.removeEventListener("keydown", onKeyDown);
+                if (overlay.parentNode) overlay.remove();
+                if (parentWin.__kaiStopBananas === stopBananas) {
+                    delete parentWin.__kaiStopBananas;
+                }
             }
 
-            closeBtn.addEventListener("pointerdown", (e) => {
-                e.stopPropagation();
-                stopBananas();
-            });
+            parentWin.__kaiStopBananas = stopBananas;
+            parentWin.addEventListener("keydown", onKeyDown);
             closeBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 stopBananas();
@@ -810,8 +834,8 @@ def render_banana_rain_overlay():
 
             function step() {
                 if (stopped) return;
-                const vh = window.parent.innerHeight;
-                const vw = window.parent.innerWidth;
+                const vh = parentWin.innerHeight;
+                const vw = parentWin.innerWidth;
                 spawnTimer += 1;
                 if (spawnTimer % 18 === 0 && bananas.length < 45) {
                     spawnBanana();
@@ -844,7 +868,7 @@ def render_banana_rain_overlay():
     )
 
 # -----------------------------------------------------------------------------
-# 4.65 VOLCANO SCREEN BURN OVERLAY (TRIGGER: volcanodumb)
+# 4.65 PERSISTENT VOLCANO SCREEN BURN OVERLAY (volcanodumb)
 # -----------------------------------------------------------------------------
 def render_volcano_burn_overlay():
     components.html(
@@ -852,8 +876,8 @@ def render_volcano_burn_overlay():
         <script>
         (function() {
             const parentDoc = window.parent.document;
-            const existing = parentDoc.getElementById("kai-volcano-overlay");
-            if (existing) existing.remove();
+            const parentWin = window.parent;
+            if (parentDoc.getElementById("kai-volcano-overlay")) return;
 
             const overlay = parentDoc.createElement("div");
             overlay.id = "kai-volcano-overlay";
@@ -883,7 +907,7 @@ def render_volcano_burn_overlay():
             closeBtn.style.cssText = `
                 position: fixed;
                 top: 16px;
-                right: 18px;
+                right: 126px;
                 z-index: 2147483647;
                 width: 44px;
                 height: 44px;
@@ -908,11 +932,11 @@ def render_volcano_burn_overlay():
             let rafId = null;
 
             function resize() {
-                canvas.width = window.parent.innerWidth;
-                canvas.height = window.parent.innerHeight;
+                canvas.width = parentWin.innerWidth;
+                canvas.height = parentWin.innerHeight;
             }
             resize();
-            window.parent.addEventListener("resize", resize);
+            parentWin.addEventListener("resize", resize);
 
             const flames = [];
             function spawnFlame(fromBottom) {
@@ -932,18 +956,26 @@ def render_volcano_burn_overlay():
 
             for (let i = 0; i < 95; i++) spawnFlame(false);
 
+            function onKeyDown(e) {
+                if (e.key === "x" || e.key === "X") {
+                    stopBurn();
+                }
+            }
+
             function stopBurn() {
                 if (stopped) return;
                 stopped = true;
                 if (rafId) cancelAnimationFrame(rafId);
-                window.parent.removeEventListener("resize", resize);
-                overlay.remove();
+                parentWin.removeEventListener("resize", resize);
+                parentWin.removeEventListener("keydown", onKeyDown);
+                if (overlay.parentNode) overlay.remove();
+                if (parentWin.__kaiStopVolcano === stopBurn) {
+                    delete parentWin.__kaiStopVolcano;
+                }
             }
 
-            closeBtn.addEventListener("pointerdown", (e) => {
-                e.stopPropagation();
-                stopBurn();
-            });
+            parentWin.__kaiStopVolcano = stopBurn;
+            parentWin.addEventListener("keydown", onKeyDown);
             closeBtn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 stopBurn();
@@ -956,7 +988,6 @@ def render_volcano_burn_overlay():
 
                 ctx.clearRect(0, 0, w, h);
 
-                // Lava floor glow
                 const lavaGrad = ctx.createLinearGradient(0, h - 140, 0, h);
                 lavaGrad.addColorStop(0, "rgba(255, 69, 0, 0)");
                 lavaGrad.addColorStop(0.5, "rgba(255, 94, 0, 0.45)");
@@ -1006,6 +1037,12 @@ def render_volcano_burn_overlay():
         """,
         height=0,
     )
+
+def sync_persistent_overlays():
+    if st.session_state.banana_persistent_active:
+        render_banana_rain_overlay()
+    if st.session_state.volcano_persistent_active:
+        render_volcano_burn_overlay()
 
 # -----------------------------------------------------------------------------
 # 4.7 GEOMETRY DASH GAME (FIXED TIMESTEP + FAIR HITBOXES, 3 LEVELS)
@@ -1398,7 +1435,6 @@ def render_gorilla_capper_game():
                 ctx.fillStyle = "#0c120e";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-                // Ground
                 ctx.fillStyle = "#1b2e20";
                 ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
                 ctx.strokeStyle = "#4ade80";
@@ -1408,12 +1444,10 @@ def render_gorilla_capper_game():
                 ctx.lineTo(canvas.width, groundY);
                 ctx.stroke();
 
-                // Gorilla emoji sprite
                 ctx.font = "36px serif";
                 ctx.textBaseline = "bottom";
                 ctx.fillText("🦍", gorilla.x - 2, gorilla.y + gorilla.h + 2);
 
-                // Caps
                 for (const c of caps) {
                     ctx.font = `${c.h + 4}px serif`;
                     ctx.textBaseline = "bottom";
@@ -1666,13 +1700,7 @@ try:
         render_gravity_physics_overlay()
         st.session_state.gravity_mode_active = False
 
-    if st.session_state.banana_rain_active:
-        render_banana_rain_overlay()
-        st.session_state.banana_rain_active = False
-
-    if st.session_state.volcano_burn_active:
-        render_volcano_burn_overlay()
-        st.session_state.volcano_burn_active = False
+    sync_persistent_overlays()
 
     def render_kai_header(placeholder=None, loading=False):
         status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
@@ -1787,10 +1815,10 @@ try:
             st.session_state.gravity_mode_active = True
             st.rerun()
         elif cleaned_code_trigger == "bananavidul":
-            st.session_state.banana_rain_active = True
+            st.session_state.banana_persistent_active = True
             st.rerun()
         elif cleaned_code_trigger == "volcanodumb":
-            st.session_state.volcano_burn_active = True
+            st.session_state.volcano_persistent_active = True
             st.rerun()
         elif cleaned_code_trigger == "subtocakekinggd":
             st.session_state.easter_egg_unlocked = True
