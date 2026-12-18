@@ -1137,7 +1137,7 @@ def sync_persistent_overlays():
         render_volcano_burn_overlay()
 
 # -----------------------------------------------------------------------------
-# 4.68 AI DRAWING MATCH GAME (FULL-SCREEN, CLEAN EMERALD/TEAL UI)
+# 4.68 AI DRAWING MATCH GAME (LIVE CANVAS SCAN + CHECK BUTTON)
 # -----------------------------------------------------------------------------
 def guess_drawing_with_ai(image_bytes: bytes, target_topic: str) -> tuple[str, bool]:
     gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
@@ -1220,9 +1220,9 @@ def render_drawing_game():
                     <input id="dg-size" type="range" min="2" max="28" value="7" style="width:82px;accent-color:#14b8a6;">
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;">
+                    <span id="dg-sync-state" style="font-size:11px;color:#5eead4;">Live scan</span>
                     <button id="dg-undo" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;font-size:12px;">Undo</button>
                     <button id="dg-clear" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;font-size:12px;">Clear</button>
-                    <button id="dg-send" type="button" style="padding:5px 12px;border-radius:7px;border:none;background:#0d9488;color:#ffffff;font-weight:700;cursor:pointer;font-size:12px;">Save Sketch</button>
                 </div>
             </div>
             <canvas id="dg-canvas" width="700" height="420" style="width:100%;height:420px;display:block;border-radius:8px;background:#080e0d;touch-action:none;cursor:crosshair;"></canvas>
@@ -1236,11 +1236,13 @@ def render_drawing_game():
             const eraserBtn = document.getElementById("dg-eraser");
             const undoBtn = document.getElementById("dg-undo");
             const clearBtn = document.getElementById("dg-clear");
-            const sendBtn = document.getElementById("dg-send");
+            const syncState = document.getElementById("dg-sync-state");
             const swatches = Array.from(document.querySelectorAll(".dg-swatch"));
 
             const BG = "#080e0d";
             let currentColor = "#34d399";
+            let dirty = false;
+            let lastSyncedUrl = "";
 
             function setActiveColor(hex, isEraser = false) {
                 currentColor = hex;
@@ -1252,9 +1254,7 @@ def render_drawing_game():
                 eraserBtn.style.background = isEraser ? "#0d9488" : "#132624";
             }
 
-            swatches.forEach(s => {
-                s.addEventListener("click", () => setActiveColor(s.dataset.color, false));
-            });
+            swatches.forEach(s => s.addEventListener("click", () => setActiveColor(s.dataset.color, false)));
             colorInput.addEventListener("input", () => setActiveColor(colorInput.value, false));
             eraserBtn.addEventListener("click", () => setActiveColor(BG, true));
             setActiveColor("#34d399", false);
@@ -1269,26 +1269,43 @@ def render_drawing_game():
             }
             saveSnapshot();
 
-            function syncToStreamlit() {
-                const dataUrl = canvas.toDataURL("image/png");
+            function findPayloadTextarea() {
                 const parentDoc = window.parent.document;
-                const target = parentDoc.querySelector("textarea[aria-label='kai_draw_payload']");
-                if (!target) return false;
+                return (
+                    parentDoc.querySelector(".st-key-kai_draw_payload_box textarea") ||
+                    parentDoc.querySelector("textarea[aria-label='kai_draw_payload']")
+                );
+            }
+
+            function syncToStreamlit(force = false) {
+                if (!dirty && !force) return false;
+                const dataUrl = canvas.toDataURL("image/png");
+                if (!force && dataUrl === lastSyncedUrl) return true;
+
+                const target = findPayloadTextarea();
+                if (!target) {
+                    syncState.textContent = "Scan retry";
+                    syncState.style.color = "#facc15";
+                    return false;
+                }
 
                 const lastValue = target.value;
-                const nativeSetter = Object.getOwnPropertyDescriptor(
-                    window.parent.HTMLTextAreaElement.prototype,
-                    "value"
-                ).set;
-                nativeSetter.call(target, dataUrl);
+                const proto = window.parent.HTMLTextAreaElement.prototype;
+                const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+                if (nativeSetter) nativeSetter.call(target, dataUrl);
+                else target.value = dataUrl;
 
                 if (target._valueTracker) {
                     target._valueTracker.setValue(lastValue);
                 }
                 target.dispatchEvent(new Event("input", { bubbles: true }));
                 target.dispatchEvent(new Event("change", { bubbles: true }));
-                target.blur();
-                return true;
+
+                lastSyncedUrl = dataUrl;
+                const ok = (target.value || "").startsWith("data:image/png;base64,");
+                syncState.textContent = ok ? "Live ✓" : "Scanning";
+                syncState.style.color = ok ? "#34d399" : "#5eead4";
+                return ok;
             }
 
             let drawing = false;
@@ -1304,6 +1321,7 @@ def render_drawing_game():
 
             canvas.addEventListener("pointerdown", (e) => {
                 drawing = true;
+                dirty = true;
                 const p = pos(e);
                 lastX = p.x; lastY = p.y;
                 ctx.beginPath();
@@ -1330,7 +1348,7 @@ def render_drawing_game():
                 if (!drawing) return;
                 drawing = false;
                 saveSnapshot();
-                syncToStreamlit();
+                syncToStreamlit(true);
             });
 
             undoBtn.addEventListener("click", () => {
@@ -1340,7 +1358,7 @@ def render_drawing_game():
                 img.onload = () => {
                     ctx.clearRect(0, 0, canvas.width, canvas.height);
                     ctx.drawImage(img, 0, 0);
-                    syncToStreamlit();
+                    syncToStreamlit(true);
                 };
                 img.src = history[history.length - 1];
             });
@@ -1348,19 +1366,31 @@ def render_drawing_game():
             clearBtn.addEventListener("click", () => {
                 ctx.fillStyle = BG;
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
+                dirty = false;
+                lastSyncedUrl = "";
                 saveSnapshot();
-                syncToStreamlit();
+                const target = findPayloadTextarea();
+                if (target) {
+                    const lastValue = target.value;
+                    const proto = window.parent.HTMLTextAreaElement.prototype;
+                    const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+                    if (nativeSetter) nativeSetter.call(target, "");
+                    else target.value = "";
+                    if (target._valueTracker) target._valueTracker.setValue(lastValue);
+                    target.dispatchEvent(new Event("input", { bubbles: true }));
+                    target.dispatchEvent(new Event("change", { bubbles: true }));
+                }
+                syncState.textContent = "Live scan";
+                syncState.style.color = "#5eead4";
             });
 
-            sendBtn.addEventListener("click", () => {
-                const ok = syncToStreamlit();
-                sendBtn.textContent = ok ? "Saved ✓" : "Retry Save";
-                sendBtn.style.background = ok ? "#10b981" : "#dc2626";
-                setTimeout(() => {
-                    sendBtn.textContent = "Save Sketch";
-                    sendBtn.style.background = "#0d9488";
-                }, 1400);
-            });
+            const liveScanTimer = setInterval(() => {
+                if (!drawing && dirty) {
+                    syncToStreamlit(false);
+                }
+            }, 600);
+
+            window.addEventListener("beforeunload", () => clearInterval(liveScanTimer));
         })();
         </script>
         """,
