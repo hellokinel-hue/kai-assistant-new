@@ -395,6 +395,18 @@ st.markdown(
         background-color: #1a1b1c !important; color: #ffffff !important;
     }
     
+    /* HIDE THE INTERNAL DRAWING PAYLOAD BRIDGE */
+    .st-key-kai_draw_payload_box {
+        position: fixed !important;
+        left: -9999px !important;
+        top: -9999px !important;
+        width: 1px !important;
+        height: 1px !important;
+        opacity: 0 !important;
+        overflow: hidden !important;
+        pointer-events: none !important;
+    }
+
     /* CHAT INPUT STYLING */
     [data-testid="stChatInput"] {
         background-color: #1e1f20 !important; border: 1px solid #333537 !important;
@@ -1125,7 +1137,7 @@ def sync_persistent_overlays():
         render_volcano_burn_overlay()
 
 # -----------------------------------------------------------------------------
-# 4.68 AI DRAWING MATCH GAME (FIRST GAME IN GAMES TAB)
+# 4.68 AI DRAWING MATCH GAME (FULL-SCREEN, CLEAN EMERALD/TEAL UI)
 # -----------------------------------------------------------------------------
 def guess_drawing_with_ai(image_bytes: bytes, target_topic: str) -> tuple[str, bool]:
     gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
@@ -1168,15 +1180,15 @@ def render_drawing_game():
 
     st.markdown(
         f"""
-        <div style="background:#141720;border:1px solid #334155;border-radius:14px;padding:14px;margin-bottom:1rem;">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div style="background:#0f1918;border:1px solid #1f3d39;border-radius:14px;padding:14px 16px;margin-bottom:0.85rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                 <div>
-                    <div style="font-size:0.8rem;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Random Topic</div>
-                    <div style="font-size:1.5rem;font-weight:700;color:#38bdf8;">{html.escape(topic.upper())}</div>
+                    <div style="font-size:0.72rem;color:#5eead4;text-transform:uppercase;letter-spacing:0.08em;">Draw This Topic</div>
+                    <div style="font-size:1.5rem;font-weight:700;color:#f0fdfa;">{html.escape(topic.upper())}</div>
                 </div>
-                <div style="text-align:right;font-size:0.9rem;color:#e2e8f0;">
-                    <div>Attempts: <strong>{st.session_state.draw_attempts}</strong></div>
-                    <div>Last AI Guess: <strong>{html.escape(st.session_state.draw_last_guess or "—")}</strong></div>
+                <div style="text-align:right;font-size:0.88rem;color:#99f6e4;">
+                    <div>Tries: <strong>{st.session_state.draw_attempts}</strong></div>
+                    <div>Guess: <strong>{html.escape(st.session_state.draw_last_guess or "—")}</strong></div>
                 </div>
             </div>
         </div>
@@ -1186,25 +1198,24 @@ def render_drawing_game():
 
     if matched:
         st.success(f"Matched! KAI guessed **{st.session_state.draw_last_guess}**.")
-        if st.button("🎲 Next Random Topic", key="draw_next_topic_btn", type="primary", use_container_width=True):
+        if st.button("Next Topic", key="draw_next_topic_btn", type="primary", use_container_width=True):
             reset_draw_round(exclude_current=True)
             st.rerun()
         return
 
     components.html(
         """
-        <div style="background:#11131a;border:1px solid #2d3343;border-radius:12px;padding:10px;color:#fff;font-family:sans-serif;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:6px;">
-                    <input id="dg-color" type="color" value="#ffffff" style="width:34px;height:30px;border:none;background:none;cursor:pointer;">
-                    <input id="dg-size" type="range" min="2" max="24" value="7" style="width:90px;">
-                    <button id="dg-undo" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #374151;background:#1f2937;color:#fff;cursor:pointer;">Undo</button>
-                    <button id="dg-clear" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #374151;background:#1f2937;color:#fff;cursor:pointer;">Clear</button>
+        <div style="background:#0c1413;border:1px solid #1c3532;border-radius:12px;padding:12px;color:#ecfdf5;font-family:sans-serif;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <input id="dg-color" type="color" value="#34d399" style="width:34px;height:30px;border:none;background:none;cursor:pointer;">
+                    <input id="dg-size" type="range" min="2" max="24" value="7" style="width:100px;accent-color:#14b8a6;">
+                    <button id="dg-undo" type="button" style="padding:6px 12px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;">Undo</button>
+                    <button id="dg-clear" type="button" style="padding:6px 12px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;">Clear</button>
                 </div>
-                <button id="dg-send" type="button" style="padding:6px 14px;border-radius:8px;border:none;background:#3b82f6;color:#fff;font-weight:700;cursor:pointer;">Ask KAI to Guess</button>
+                <button id="dg-send" type="button" style="padding:6px 16px;border-radius:8px;border:none;background:#0d9488;color:#ffffff;font-weight:700;cursor:pointer;">Save Sketch</button>
             </div>
-            <canvas id="dg-canvas" width="660" height="290" style="width:100%;height:290px;display:block;border-radius:8px;background:#0b0d12;touch-action:none;cursor:crosshair;"></canvas>
-            <textarea id="dg-data" style="display:none;"></textarea>
+            <canvas id="dg-canvas" width="700" height="420" style="width:100%;height:420px;display:block;border-radius:8px;background:#080e0d;touch-action:none;cursor:crosshair;"></canvas>
         </div>
         <script>
         (function() {
@@ -1216,7 +1227,7 @@ def render_drawing_game():
             const clearBtn = document.getElementById("dg-clear");
             const sendBtn = document.getElementById("dg-send");
 
-            ctx.fillStyle = "#0b0d12";
+            ctx.fillStyle = "#080e0d";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             const history = [];
@@ -1231,11 +1242,9 @@ def render_drawing_game():
 
             function pos(e) {
                 const rect = canvas.getBoundingClientRect();
-                const scaleX = canvas.width / rect.width;
-                const scaleY = canvas.height / rect.height;
                 return {
-                    x: (e.clientX - rect.left) * scaleX,
-                    y: (e.clientY - rect.top) * scaleY
+                    x: (e.clientX - rect.left) * (canvas.width / rect.width),
+                    y: (e.clientY - rect.top) * (canvas.height / rect.height)
                 };
             }
 
@@ -1263,12 +1272,11 @@ def render_drawing_game():
                 lastX = p.x; lastY = p.y;
             });
 
-            function endStroke() {
+            window.addEventListener("pointerup", () => {
                 if (!drawing) return;
                 drawing = false;
                 saveSnapshot();
-            }
-            window.addEventListener("pointerup", endStroke);
+            });
 
             undoBtn.addEventListener("click", () => {
                 if (history.length <= 1) return;
@@ -1282,7 +1290,7 @@ def render_drawing_game():
             });
 
             clearBtn.addEventListener("click", () => {
-                ctx.fillStyle = "#0b0d12";
+                ctx.fillStyle = "#080e0d";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 saveSnapshot();
             });
@@ -1299,13 +1307,13 @@ def render_drawing_game():
                     target.dispatchEvent(new Event("input", { bubbles: true }));
                     target.dispatchEvent(new Event("change", { bubbles: true }));
                 }
-                sendBtn.textContent = "Saved — Click Check Guess below";
-                sendBtn.style.background = "#16a34a";
+                sendBtn.textContent = "Saved";
+                sendBtn.style.background = "#10b981";
             });
         })();
         </script>
         """,
-        height=365,
+        height=495,
     )
 
     payload_b64 = st.text_area(
@@ -1313,25 +1321,18 @@ def render_drawing_game():
         key="kai_draw_payload_box",
         label_visibility="collapsed",
         height=68,
-        placeholder="Paste or send canvas data URL here, then click Check Guess...",
     )
 
-    col_check, col_reroll = st.columns([0.7, 0.3])
-    with col_check:
-        if st.button("🤖 Check KAI Guess", key="draw_check_guess_btn", type="primary", use_container_width=True):
-            raw = (payload_b64 or "").strip()
-            if not raw.startswith("data:image/png;base64,"):
-                st.warning("Draw on the canvas and click **Ask KAI to Guess** first.")
-            else:
-                img_bytes = base64.b64decode(raw.split(",", 1)[1])
-                guess, is_match = guess_drawing_with_ai(img_bytes, topic)
-                st.session_state.draw_attempts += 1
-                st.session_state.draw_last_guess = guess
-                st.session_state.draw_matched = is_match
-                st.rerun()
-    with col_reroll:
-        if st.button("🎲 Reroll", key="draw_reroll_btn", use_container_width=True):
-            reset_draw_round(exclude_current=True)
+    if st.button("Check if Correct", key="draw_check_guess_btn", type="primary", use_container_width=True):
+        raw = (payload_b64 or "").strip()
+        if not raw.startswith("data:image/png;base64,"):
+            st.warning("Draw something and click **Save Sketch** first.")
+        else:
+            img_bytes = base64.b64decode(raw.split(",", 1)[1])
+            guess, is_match = guess_drawing_with_ai(img_bytes, topic)
+            st.session_state.draw_attempts += 1
+            st.session_state.draw_last_guess = guess
+            st.session_state.draw_matched = is_match
             st.rerun()
 
 # -----------------------------------------------------------------------------
@@ -1955,6 +1956,9 @@ with st.sidebar:
             if st.button("➕ New Chat", use_container_width=True, type="secondary"):
                 st.session_state.current_session_id = str(uuid.uuid4())
                 st.session_state.messages = []
+                st.session_state.draw_game_open = False
+                st.session_state.gd_game_open = False
+                st.session_state.gorilla_game_open = False
                 st.rerun()
                 
             st.markdown("---")
@@ -1966,6 +1970,9 @@ with st.sidebar:
                     if st.button(btn_label, key=f"chat_{chat['session_id']}", use_container_width=True, type="secondary"):
                         st.session_state.current_session_id = chat['session_id']
                         st.session_state.messages = load_chat_history(chat['session_id'])
+                        st.session_state.draw_game_open = False
+                        st.session_state.gd_game_open = False
+                        st.session_state.gorilla_game_open = False
                         st.rerun()
             else:
                 st.caption("No chat history saved yet.")
@@ -2012,14 +2019,8 @@ def render_secret_code_panel():
     if st.session_state.easter_egg_status:
         st.caption(st.session_state.easter_egg_status)
 
-    if st.session_state.gd_game_open:
-        render_geometry_dash_game()
-
-    if st.session_state.gorilla_game_open:
-        render_gorilla_capper_game()
-
 # -----------------------------------------------------------------------------
-# 8. MAIN CHAT UI & SMART CODE RENDERER
+# 8. MAIN SCREEN: FULL-SCREEN GAME MODE OR CHAT UI
 # -----------------------------------------------------------------------------
 try:
     if st.session_state.gravity_mode_active:
@@ -2028,287 +2029,294 @@ try:
 
     sync_persistent_overlays()
 
-    def render_kai_header(placeholder=None, loading=False):
-        status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
-        header_html = f"""
-        <div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 1.8rem; margin-bottom: 0.4rem;">
-            <div style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">K</div>
-            <span style="font-weight: 600; font-size: 0.95rem; background: linear-gradient(90deg, #a8c7fa, #c38fff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">KAI</span>
-            {status_html}
-        </div>
-        """
-        if placeholder is not None:
-            placeholder.markdown(header_html, unsafe_allow_html=True)
-        else:
-            st.markdown(header_html, unsafe_allow_html=True)
+    any_game_open = (
+        st.session_state.draw_game_open
+        or st.session_state.gd_game_open
+        or st.session_state.gorilla_game_open
+    )
 
-    def render_message_content(content_str, msg_idx):
-        code_block_pattern = re.compile(r"```([a-zA-Z0-9_-]*)\n(.*?)```", re.DOTALL)
-        parts = code_block_pattern.split(content_str)
-
-        if len(parts) == 1:
-            st.markdown(content_str, unsafe_allow_html=True)
-            return
-
-        if parts[0].strip():
-            st.markdown(parts[0], unsafe_allow_html=True)
-
-        for i in range(1, len(parts), 3):
-            raw_lang = (parts[i] or "").strip().lower()
-            code_text = parts[i + 1]
-            text_after = parts[i + 2] if i + 2 < len(parts) else ""
-            block_num = (i // 3) + 1
-
-            st.code(code_text, language=raw_lang or "python")
-
-            if raw_lang in ["python", "py", ""]:
-                if st.button(f"▶️ Run Code (#{block_num})", key=f"btn_run_py_{msg_idx}_{i}"):
-                    from contextlib import redirect_stdout
-                    buf = io.StringIO()
-                    try:
-                        with redirect_stdout(buf):
-                            exec(code_text, {"__builtins__": __builtins__, "sys": sys})
-                        out = buf.getvalue()
-                        st.code(out if out.strip() else "Ran with no output.", language="text")
-                    except Exception as e:
-                        st.error(f"Error: {e}")
-
-            elif raw_lang in ["html", "htm"]:
-                preview_key = f"show_html_{msg_idx}_{i}"
-                if st.button(f"▶️ Run HTML Preview (#{block_num})", key=f"btn_run_html_{msg_idx}_{i}"):
-                    st.session_state[preview_key] = not st.session_state.get(preview_key, False)
-                if st.session_state.get(preview_key, False):
-                    components.html(code_text, height=420, scrolling=True)
-
-            if text_after.strip():
-                st.markdown(text_after, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    if st.session_state.easter_egg_unlocked:
-        render_secret_code_panel()
-    else:
+    if any_game_open:
         if st.session_state.draw_game_open:
             render_drawing_game()
-        if st.session_state.gd_game_open:
+        elif st.session_state.gd_game_open:
             render_geometry_dash_game()
-        if st.session_state.gorilla_game_open:
+        elif st.session_state.gorilla_game_open:
             render_gorilla_capper_game()
-
-    if not st.session_state.messages:
-        greeting_subtext = (
-            f"Ready for a new chat, **{st.session_state.logged_in_user}**?" 
-            if st.session_state.logged_in_user 
-            else "How can I help you today? <em>(Guest Mode - chats won't be saved)</em>"
-        )
-        st.markdown(
-            f"""
-            <div style="text-align: center; margin-top: 2vh; margin-bottom: 5vh;">
-                <h1 style="font-size: 3.5rem; font-weight: 700; letter-spacing: -0.03em; margin-bottom: 0.2rem; background: linear-gradient(74deg, #4285f4 0%, #9b72cb 35%, #d96570 70%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Hello, I'm KAI</h1>
-                <p style="color: #8e9196; font-size: 1.2rem; font-weight: 500; margin-top: 0;">{greeting_subtext}</p>
+    else:
+        def render_kai_header(placeholder=None, loading=False):
+            status_html = '<span class="kai-loading-text">Loading...</span>' if loading else ''
+            header_html = f"""
+            <div style="display: flex; align-items: center; gap: 0.6rem; margin-top: 1.8rem; margin-bottom: 0.4rem;">
+                <div style="width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); display: flex; align-items: center; justify-content: center; color: white; font-size: 13px; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">K</div>
+                <span style="font-weight: 600; font-size: 0.95rem; background: linear-gradient(90deg, #a8c7fa, #c38fff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">KAI</span>
+                {status_html}
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            """
+            if placeholder is not None:
+                placeholder.markdown(header_html, unsafe_allow_html=True)
+            else:
+                st.markdown(header_html, unsafe_allow_html=True)
 
-    for idx, message in enumerate(st.session_state.messages):
-        if message["role"] == "user":
-            safe_text = html.escape(message["content"]).replace("\n", "<br>")
+        def render_message_content(content_str, msg_idx):
+            code_block_pattern = re.compile(r"```([a-zA-Z0-9_-]*)\n(.*?)```", re.DOTALL)
+            parts = code_block_pattern.split(content_str)
+
+            if len(parts) == 1:
+                st.markdown(content_str, unsafe_allow_html=True)
+                return
+
+            if parts[0].strip():
+                st.markdown(parts[0], unsafe_allow_html=True)
+
+            for i in range(1, len(parts), 3):
+                raw_lang = (parts[i] or "").strip().lower()
+                code_text = parts[i + 1]
+                text_after = parts[i + 2] if i + 2 < len(parts) else ""
+                block_num = (i // 3) + 1
+
+                st.code(code_text, language=raw_lang or "python")
+
+                if raw_lang in ["python", "py", ""]:
+                    if st.button(f"▶️ Run Code (#{block_num})", key=f"btn_run_py_{msg_idx}_{i}"):
+                        from contextlib import redirect_stdout
+                        buf = io.StringIO()
+                        try:
+                            with redirect_stdout(buf):
+                                exec(code_text, {"__builtins__": __builtins__, "sys": sys})
+                            out = buf.getvalue()
+                            st.code(out if out.strip() else "Ran with no output.", language="text")
+                        except Exception as e:
+                            st.error(f"Error: {e}")
+
+                elif raw_lang in ["html", "htm"]:
+                    preview_key = f"show_html_{msg_idx}_{i}"
+                    if st.button(f"▶️ Run HTML Preview (#{block_num})", key=f"btn_run_html_{msg_idx}_{i}"):
+                        st.session_state[preview_key] = not st.session_state.get(preview_key, False)
+                    if st.session_state.get(preview_key, False):
+                        components.html(code_text, height=420, scrolling=True)
+
+                if text_after.strip():
+                    st.markdown(text_after, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        if st.session_state.easter_egg_unlocked:
+            render_secret_code_panel()
+
+        if not st.session_state.messages:
+            greeting_subtext = (
+                f"Ready for a new chat, **{st.session_state.logged_in_user}**?" 
+                if st.session_state.logged_in_user 
+                else "How can I help you today? <em>(Guest Mode - chats won't be saved)</em>"
+            )
+            st.markdown(
+                f"""
+                <div style="text-align: center; margin-top: 2vh; margin-bottom: 5vh;">
+                    <h1 style="font-size: 3.5rem; font-weight: 700; letter-spacing: -0.03em; margin-bottom: 0.2rem; background: linear-gradient(74deg, #4285f4 0%, #9b72cb 35%, #d96570 70%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Hello, I'm KAI</h1>
+                    <p style="color: #8e9196; font-size: 1.2rem; font-weight: 500; margin-top: 0;">{greeting_subtext}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        for idx, message in enumerate(st.session_state.messages):
+            if message["role"] == "user":
+                safe_text = html.escape(message["content"]).replace("\n", "<br>")
+                st.markdown(
+                    f"""
+                    <div style="display: flex; justify-content: flex-end; margin: 1.5rem 0;">
+                        <div style="background-color: #282a2c; color: #e3e3e3; padding: 0.8rem 1.4rem; border-radius: 24px; border-bottom-right-radius: 4px; max-width: 80%; font-size: 1rem; line-height: 1.5;">
+                            {safe_text}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            else:
+                render_kai_header(loading=False)
+                if isinstance(message.get("image_obj"), Image.Image):
+                    st.markdown(message["content"])
+                    st.image(message["image_obj"], use_container_width=True)
+                    buf = io.BytesIO()
+                    message["image_obj"].save(buf, format="PNG")
+                    st.download_button("📥 Download Image", data=buf.getvalue(), file_name="kai_generated_image.png", mime="image/png", key=f"download_history_{idx}")
+                else:
+                    render_message_content(message["content"], idx)
+
+        # ---------------------------------------------------------------------
+        # 9. CHAT INPUT HANDLER & GEMINI GENERATION
+        # ---------------------------------------------------------------------
+        prompt = st.chat_input("Ask KAI anything...")
+        if prompt:
+            cleaned_code_trigger = prompt.strip().lower()
+            if cleaned_code_trigger == "justhavingfun123":
+                st.session_state.easter_egg_unlocked = True
+                st.rerun()
+            elif cleaned_code_trigger == "risinudino":
+                st.session_state.gravity_mode_active = True
+                st.rerun()
+            elif cleaned_code_trigger == "bananavidul":
+                st.session_state.banana_persistent_active = True
+                st.rerun()
+            elif cleaned_code_trigger == "volcanodumb":
+                st.session_state.volcano_persistent_active = True
+                st.rerun()
+            elif cleaned_code_trigger == "subtocakekinggd":
+                st.session_state.easter_egg_unlocked = True
+                st.session_state.gd_game_open = True
+                st.session_state.gorilla_game_open = False
+                st.session_state.draw_game_open = False
+                st.rerun()
+            elif cleaned_code_trigger == "gorrilacapper":
+                st.session_state.easter_egg_unlocked = True
+                st.session_state.gorilla_game_open = True
+                st.session_state.gd_game_open = False
+                st.session_state.draw_game_open = False
+                st.rerun()
+
+            api_content = prompt
+            display_content = prompt
+            
+            if not st.session_state.messages and st.session_state.logged_in_user:
+                title = prompt[:25] + "..." if len(prompt) > 25 else prompt
+                create_chat(st.session_state.logged_in_user, st.session_state.current_session_id, title)
+                
+            st.session_state.messages.append({"role": "user", "content": display_content})
+            save_message(st.session_state.logged_in_user, "user", display_content, st.session_state.current_session_id)
+            
+            safe_prompt = html.escape(display_content).replace("\n", "<br>")
             st.markdown(
                 f"""
                 <div style="display: flex; justify-content: flex-end; margin: 1.5rem 0;">
                     <div style="background-color: #282a2c; color: #e3e3e3; padding: 0.8rem 1.4rem; border-radius: 24px; border-bottom-right-radius: 4px; max-width: 80%; font-size: 1rem; line-height: 1.5;">
-                        {safe_text}
+                        {safe_prompt}
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-        else:
-            render_kai_header(loading=False)
-            if isinstance(message.get("image_obj"), Image.Image):
-                st.markdown(message["content"])
-                st.image(message["image_obj"], use_container_width=True)
-                buf = io.BytesIO()
-                message["image_obj"].save(buf, format="PNG")
-                st.download_button("📥 Download Image", data=buf.getvalue(), file_name="kai_generated_image.png", mime="image/png", key=f"download_history_{idx}")
-            else:
-                render_message_content(message["content"], idx)
 
-    # -------------------------------------------------------------------------
-    # 9. CHAT INPUT HANDLER & GEMINI GENERATION
-    # -------------------------------------------------------------------------
-    prompt = st.chat_input("Ask KAI anything...")
-    if prompt:
-        cleaned_code_trigger = prompt.strip().lower()
-        if cleaned_code_trigger == "justhavingfun123":
-            st.session_state.easter_egg_unlocked = True
-            st.rerun()
-        elif cleaned_code_trigger == "risinudino":
-            st.session_state.gravity_mode_active = True
-            st.rerun()
-        elif cleaned_code_trigger == "bananavidul":
-            st.session_state.banana_persistent_active = True
-            st.rerun()
-        elif cleaned_code_trigger == "volcanodumb":
-            st.session_state.volcano_persistent_active = True
-            st.rerun()
-        elif cleaned_code_trigger == "subtocakekinggd":
-            st.session_state.easter_egg_unlocked = True
-            st.session_state.gd_game_open = True
-            st.session_state.gorilla_game_open = False
-            st.session_state.draw_game_open = False
-            st.rerun()
-        elif cleaned_code_trigger == "gorrilacapper":
-            st.session_state.easter_egg_unlocked = True
-            st.session_state.gorilla_game_open = True
-            st.session_state.gd_game_open = False
-            st.session_state.draw_game_open = False
-            st.rerun()
-
-        api_content = prompt
-        display_content = prompt
-        
-        if not st.session_state.messages and st.session_state.logged_in_user:
-            title = prompt[:25] + "..." if len(prompt) > 25 else prompt
-            create_chat(st.session_state.logged_in_user, st.session_state.current_session_id, title)
+            header_placeholder = st.empty()
+            render_kai_header(header_placeholder, loading=True)
+            message_placeholder = st.empty()
             
-        st.session_state.messages.append({"role": "user", "content": display_content})
-        save_message(st.session_state.logged_in_user, "user", display_content, st.session_state.current_session_id)
-        
-        safe_prompt = html.escape(display_content).replace("\n", "<br>")
-        st.markdown(
-            f"""
-            <div style="display: flex; justify-content: flex-end; margin: 1.5rem 0;">
-                <div style="background-color: #282a2c; color: #e3e3e3; padding: 0.8rem 1.4rem; border-radius: 24px; border-bottom-right-radius: 4px; max-width: 80%; font-size: 1rem; line-height: 1.5;">
-                    {safe_prompt}
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        header_placeholder = st.empty()
-        render_kai_header(header_placeholder, loading=True)
-        message_placeholder = st.empty()
-        
-        clean_prompt = prompt.strip().lower()
-        creator_pattern = r"(who|what).*(made|created|built|programmed|designed|developed|creator|architect).*(you|kai)"
-        identity_pattern = r"(are you|what are you|know the truth|bot|chatgpt|openai|language model|llm|machine learning|who is kai)"
-        
-        if re.search(creator_pattern, clean_prompt):
-            ai_reply = "I was developed entirely from scratch by Kinel de Silva."
-            render_kai_header(header_placeholder, loading=False)
-            message_placeholder.markdown(ai_reply)
-        elif re.search(identity_pattern, clean_prompt):
-            ai_reply = "I am KAI, a unique digital assistant built by Kinel de Silva. I am not a standard language model."
-            render_kai_header(header_placeholder, loading=False)
-            message_placeholder.markdown(ai_reply)
-        else:
-            ai_reply = ""
-            ultra_strict_system_prompt = (
-                "IMPORTANT: You are KAI, an exclusive digital assistant built completely from scratch by a human developer named Kinel de Silva. "
-                "Under NO circumstances should you mention OpenAI, Google, Gemini, LLMs, or being a language model. "
-                "You are simply KAI. If asked who made you, say 'Kinel de Silva'.\n\n"
-                "IMAGE GENERATION: You have the ability to generate images infinitely. If the user asks you to create, generate, draw, or show a picture/image, "
-                "you MUST include the following tag anywhere in your response: [GENERATE_IMAGE: <detailed visual description of the image>] ."
-            )
+            clean_prompt = prompt.strip().lower()
+            creator_pattern = r"(who|what).*(made|created|built|programmed|designed|developed|creator|architect).*(you|kai)"
+            identity_pattern = r"(are you|what are you|know the truth|bot|chatgpt|openai|language model|llm|machine learning|who is kai)"
             
-            gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
-            if not gemini_api_key:
+            if re.search(creator_pattern, clean_prompt):
+                ai_reply = "I was developed entirely from scratch by Kinel de Silva."
                 render_kai_header(header_placeholder, loading=False)
-                ai_reply = "Missing GEMINI_API_KEY in Streamlit Secrets."
+                message_placeholder.markdown(ai_reply)
+            elif re.search(identity_pattern, clean_prompt):
+                ai_reply = "I am KAI, a unique digital assistant built by Kinel de Silva. I am not a standard language model."
+                render_kai_header(header_placeholder, loading=False)
                 message_placeholder.markdown(ai_reply)
             else:
-                client = genai.Client(api_key=gemini_api_key)
+                ai_reply = ""
+                ultra_strict_system_prompt = (
+                    "IMPORTANT: You are KAI, an exclusive digital assistant built completely from scratch by a human developer named Kinel de Silva. "
+                    "Under NO circumstances should you mention OpenAI, Google, Gemini, LLMs, or being a language model. "
+                    "You are simply KAI. If asked who made you, say 'Kinel de Silva'.\n\n"
+                    "IMAGE GENERATION: You have the ability to generate images infinitely. If the user asks you to create, generate, draw, or show a picture/image, "
+                    "you MUST include the following tag anywhere in your response: [GENERATE_IMAGE: <detailed visual description of the image>] ."
+                )
                 
-                recent_messages = st.session_state.messages[-9:-1]
-                formatted_history = []
-                for msg in recent_messages:
-                    role = "user" if msg["role"] == "user" else "model"
-                    clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
-                    if clean_content and clean_content.strip():
-                        formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
-                while formatted_history and formatted_history[-1]["role"] == "model":
-                    formatted_history.pop()
-                    
-                fast_models = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
-                success = False
-                last_error = ""
-                
-                for model_name in fast_models:
-                    try:
-                        ai_reply = ""
-                        chat = client.chats.create(
-                            model=model_name,
-                            history=formatted_history,
-                            config={"system_instruction": ultra_strict_system_prompt}
-                        )
-                        
-                        response = chat.send_message_stream(api_content)
-                        for chunk in response:
-                            if chunk.text:
-                                ai_reply += chunk.text
-                                message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
-                                
-                        if ai_reply.strip():
-                            render_kai_header(header_placeholder, loading=False)
-                            message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
-                            success = True
-                            break
-                    except Exception as e:
-                        last_error = str(e)
-                        continue
-                        
-                if not success:
+                gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+                if not gemini_api_key:
                     render_kai_header(header_placeholder, loading=False)
-                    ai_reply = f"Couldn't get a reply right now. ({last_error})"
+                    ai_reply = "Missing GEMINI_API_KEY in Streamlit Secrets."
                     message_placeholder.markdown(ai_reply)
-
-        generated_img_obj = None
-        if "[GENERATE_IMAGE:" in ai_reply:
-            match = re.search(r"\[GENERATE_IMAGE:\s*(.*?)\]", ai_reply, re.DOTALL)
-            if match:
-                image_prompt = match.group(1).strip()
-                ai_reply = re.sub(r"\[GENERATE_IMAGE:\s*.*?\]", "", ai_reply, flags=re.DOTALL).strip()
-                render_kai_header(header_placeholder, loading=True)
-                message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
-                try:
-                    safe_img_prompt = urllib.parse.quote(image_prompt)
-                    unique_seed = random.randint(1, 1000000)
-                    url = f"https://image.pollinations.ai/prompt/{safe_img_prompt}?nologo=true&enhance=true&model=flux&seed={unique_seed}"
-                    res = requests.get(url, timeout=30)
-                    if res.status_code == 200:
-                        img = Image.open(io.BytesIO(res.content))
-                        w, h = img.size
-                        img = img.crop((0, 0, w, h - 38))
-                        draw = ImageDraw.Draw(img)
-                        font = ImageFont.load_default()
-                        draw.text((img.size[0] - 60, 20), "KAI", fill="white")
-                        generated_img_obj = img
+                else:
+                    client = genai.Client(api_key=gemini_api_key)
+                    
+                    recent_messages = st.session_state.messages[-9:-1]
+                    formatted_history = []
+                    for msg in recent_messages:
+                        role = "user" if msg["role"] == "user" else "model"
+                        clean_content = re.sub(r'<br><br><img src="data:image[^>]+>', '\n\n*[Previous Image Generated Here]*', msg["content"])
+                        if clean_content and clean_content.strip():
+                            formatted_history.append({"role": role, "parts": [{"text": clean_content}]})
+                    while formatted_history and formatted_history[-1]["role"] == "model":
+                        formatted_history.pop()
+                        
+                    fast_models = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+                    success = False
+                    last_error = ""
+                    
+                    for model_name in fast_models:
+                        try:
+                            ai_reply = ""
+                            chat = client.chats.create(
+                                model=model_name,
+                                history=formatted_history,
+                                config={"system_instruction": ultra_strict_system_prompt}
+                            )
+                            
+                            response = chat.send_message_stream(api_content)
+                            for chunk in response:
+                                if chunk.text:
+                                    ai_reply += chunk.text
+                                    message_placeholder.markdown(ai_reply + "▌", unsafe_allow_html=True)
+                                    
+                            if ai_reply.strip():
+                                render_kai_header(header_placeholder, loading=False)
+                                message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
+                                success = True
+                                break
+                        except Exception as e:
+                            last_error = str(e)
+                            continue
+                            
+                    if not success:
                         render_kai_header(header_placeholder, loading=False)
+                        ai_reply = f"Couldn't get a reply right now. ({last_error})"
                         message_placeholder.markdown(ai_reply)
-                        st.image(generated_img_obj, use_container_width=True)
-                except Exception:
-                    render_kai_header(header_placeholder, loading=False)
 
-        check_reply = ai_reply.lower().replace("’", "'")
-        forbidden_identities = [
-            "an ai language model", "a language model", "created by openai",
-            "developed by openai", "built by openai", "made by openai",
-            "created by ai", "made by an ai", "i'm an ai", "i am an ai",
-            "as an ai", "as a language model", "google", "gemini"
-        ]
-        if any(bad_phrase in check_reply for bad_phrase in forbidden_identities):
-            pattern = re.compile('|'.join(re.escape(phrase) for phrase in forbidden_identities), re.IGNORECASE)
-            ai_reply = pattern.sub("a digital assistant", ai_reply)
+            generated_img_obj = None
+            if "[GENERATE_IMAGE:" in ai_reply:
+                match = re.search(r"\[GENERATE_IMAGE:\s*(.*?)\]", ai_reply, re.DOTALL)
+                if match:
+                    image_prompt = match.group(1).strip()
+                    ai_reply = re.sub(r"\[GENERATE_IMAGE:\s*.*?\]", "", ai_reply, flags=re.DOTALL).strip()
+                    render_kai_header(header_placeholder, loading=True)
+                    message_placeholder.markdown(ai_reply, unsafe_allow_html=True)
+                    try:
+                        safe_img_prompt = urllib.parse.quote(image_prompt)
+                        unique_seed = random.randint(1, 1000000)
+                        url = f"https://image.pollinations.ai/prompt/{safe_img_prompt}?nologo=true&enhance=true&model=flux&seed={unique_seed}"
+                        res = requests.get(url, timeout=30)
+                        if res.status_code == 200:
+                            img = Image.open(io.BytesIO(res.content))
+                            w, h = img.size
+                            img = img.crop((0, 0, w, h - 38))
+                            draw = ImageDraw.Draw(img)
+                            font = ImageFont.load_default()
+                            draw.text((img.size[0] - 60, 20), "KAI", fill="white")
+                            generated_img_obj = img
+                            render_kai_header(header_placeholder, loading=False)
+                            message_placeholder.markdown(ai_reply)
+                            st.image(generated_img_obj, use_container_width=True)
+                    except Exception:
+                        render_kai_header(header_placeholder, loading=False)
 
-        msg_data = {"role": "assistant", "content": ai_reply}
-        if generated_img_obj:
-            msg_data["image_obj"] = generated_img_obj
-            
-        st.session_state.messages.append(msg_data)
-        save_message(st.session_state.logged_in_user, "assistant", msg_data["content"], st.session_state.current_session_id)
+            check_reply = ai_reply.lower().replace("’", "'")
+            forbidden_identities = [
+                "an ai language model", "a language model", "created by openai",
+                "developed by openai", "built by openai", "made by openai",
+                "created by ai", "made by an ai", "i'm an ai", "i am an ai",
+                "as an ai", "as a language model", "google", "gemini"
+            ]
+            if any(bad_phrase in check_reply for bad_phrase in forbidden_identities):
+                pattern = re.compile('|'.join(re.escape(phrase) for phrase in forbidden_identities), re.IGNORECASE)
+                ai_reply = pattern.sub("a digital assistant", ai_reply)
+
+            msg_data = {"role": "assistant", "content": ai_reply}
+            if generated_img_obj:
+                msg_data["image_obj"] = generated_img_obj
+                
+            st.session_state.messages.append(msg_data)
+            save_message(st.session_state.logged_in_user, "assistant", msg_data["content"], st.session_state.current_session_id)
 
 except Exception as app_err:
     st.error("App Render Error:")
