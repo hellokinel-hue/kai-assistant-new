@@ -312,9 +312,23 @@ def apply_easter_egg_code(raw_code):
     st.session_state.easter_egg_status = "Invalid code."
     return False
 
+@st.cache_data(show_spinner=False)
+def build_windows_zip(source_code: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("kai.py", source_code)
+        zf.writestr(
+            "Run_KAI.bat",
+            "@echo off\r\ntitle KAI Assistant Launcher\r\npython -m streamlit run kai.py\r\npause\r\n",
+        )
+    buf.seek(0)
+    return buf.getvalue()
+
 st.markdown(
     """
     <style>
+    @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
     html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stSidebar"], [data-testid="stAppViewBlockContainer"], .main {
         background-color: #131314 !important; color: #e3e3e3 !important;
     }
@@ -373,6 +387,23 @@ st.markdown(
 
     [data-testid="stSidebar"] { background-color: #131314 !important; border-right: 1px solid #282a2c !important; }
     
+    /* PIXEL GAMES TAB STYLING */
+    .kai-pixel-title {
+        font-family: 'Press Start 2P', monospace !important;
+        font-size: 0.85rem !important;
+        letter-spacing: 1px;
+        background: linear-gradient(90deg, #38bdf8, #c084fc, #fb7185);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin: 0.4rem 0 0.8rem 0;
+        display: inline-block;
+    }
+    [data-testid="stSidebar"] button[data-baseweb="tab"]:nth-of-type(2) p {
+        font-family: 'Press Start 2P', monospace !important;
+        font-size: 0.65rem !important;
+        letter-spacing: 0.5px;
+    }
+
     /* POPOVER STYLES */
     div[data-testid="stPopover"] button {
         background-color: #1e1f20 !important; color: #e3e3e3 !important; border: 1px solid #333537 !important;
@@ -815,7 +846,7 @@ def render_banana_rain_overlay():
             }
 
             function onKeyDown(e) {
-                if (e.key === "x" || e.key === "X") {
+                if (e.key === "x" || e.key === "X" || e.key === "Escape") {
                     stopBananas();
                 }
             }
@@ -972,7 +1003,7 @@ def render_volcano_burn_overlay():
             for (let i = 0; i < 95; i++) spawnFlame(false);
 
             function onKeyDown(e) {
-                if (e.key === "x" || e.key === "X") {
+                if (e.key === "x" || e.key === "X" || e.key === "Escape") {
                     stopBurn();
                 }
             }
@@ -1585,7 +1616,7 @@ else:
                     else: st.error("Password must be at least 6 characters.")
 
 # -----------------------------------------------------------------------------
-# 6. SIDEBAR: PLATFORM SELECTOR, DOWNLOADS, CHAT HISTORY & KAI VIEW AGENT
+# 6. SIDEBAR: DOWNLOADS, KAI VIEW AGENT, CHAT HISTORY & PIXEL GAMES TAB
 # -----------------------------------------------------------------------------
 with st.sidebar:
     with st.popover("📥 Download KAI App", use_container_width=True):
@@ -1595,25 +1626,43 @@ with st.sidebar:
         st.markdown("---")
         
         if platform == "Windows":
-            st.markdown("Get the desktop package for Windows:")
-            zip_buffer = io.BytesIO()
-            with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            exe_candidates = [
+                os.path.join(base_dir, "KAI_Setup.exe"),
+                "KAI_Setup.exe",
+                os.path.join(base_dir, "dist", "KAI_Setup.exe"),
+            ]
+            found_exe = next((p for p in exe_candidates if os.path.exists(p)), None)
+            if found_exe:
+                st.markdown("Windows Installer:")
+                with open(found_exe, "rb") as exe_file:
+                    exe_bytes = exe_file.read()
+                st.download_button(
+                    label="📦 Download Windows App (.exe)",
+                    data=exe_bytes,
+                    file_name="KAI_Setup.exe",
+                    mime="application/vnd.microsoft.portable-executable",
+                    key="download_kai_windows_exe",
+                    on_click="ignore",
+                    use_container_width=True,
+                    type="primary",
+                )
+            else:
+                st.markdown("Get the desktop package for Windows:")
                 try:
                     with open(__file__, "r", encoding="utf-8") as f:
                         code_data = f.read()
                 except Exception:
-                    code_data = "# KAI Source Code"
-                zip_file.writestr("kai.py", code_data)
-                bat_content = "@echo off\ntitle KAI Assistant Launcher\npython -m streamlit run kai.py\npause\n"
-                zip_file.writestr("Run_KAI.bat", bat_content)
-                
-            st.download_button(
-                label="📦 Download Windows App",
-                data=zip_buffer.getvalue(),
-                file_name="KAI_Windows_App.zip",
-                mime="application/zip",
-                use_container_width=True
-            )
+                    code_data = "# KAI Source Code\n"
+                st.download_button(
+                    label="📦 Download Windows App",
+                    data=build_windows_zip(code_data),
+                    file_name="KAI_Windows_App.zip",
+                    mime="application/zip",
+                    key="download_kai_windows_zip",
+                    on_click="ignore",
+                    use_container_width=True,
+                )
             
         elif platform == "Android":
             st.markdown("Android Setup:")
@@ -1661,28 +1710,48 @@ with st.sidebar:
                 st.rerun()
 
     st.markdown("---")
-    st.markdown("### 💬 Chat History")
-    
-    if st.session_state.logged_in_user:
-        if st.button("➕ New Chat", use_container_width=True, type="secondary"):
-            st.session_state.current_session_id = str(uuid.uuid4())
-            st.session_state.messages = []
-            st.rerun()
-            
-        st.markdown("---")
-        user_chats = get_user_chats(st.session_state.logged_in_user)
-        if user_chats:
-            for chat in user_chats:
-                is_active = chat['session_id'] == st.session_state.current_session_id
-                btn_label = f"🟢 {chat['title']}" if is_active else f"📝 {chat['title']}"
-                if st.button(btn_label, key=f"chat_{chat['session_id']}", use_container_width=True, type="secondary"):
-                    st.session_state.current_session_id = chat['session_id']
-                    st.session_state.messages = load_chat_history(chat['session_id'])
-                    st.rerun()
+    tab_chats, tab_games = st.tabs(["💬 Chats", "GAMES"])
+
+    with tab_chats:
+        if st.session_state.logged_in_user:
+            if st.button("➕ New Chat", use_container_width=True, type="secondary"):
+                st.session_state.current_session_id = str(uuid.uuid4())
+                st.session_state.messages = []
+                st.rerun()
+                
+            st.markdown("---")
+            user_chats = get_user_chats(st.session_state.logged_in_user)
+            if user_chats:
+                for chat in user_chats:
+                    is_active = chat['session_id'] == st.session_state.current_session_id
+                    btn_label = f"🟢 {chat['title']}" if is_active else f"📝 {chat['title']}"
+                    if st.button(btn_label, key=f"chat_{chat['session_id']}", use_container_width=True, type="secondary"):
+                        st.session_state.current_session_id = chat['session_id']
+                        st.session_state.messages = load_chat_history(chat['session_id'])
+                        st.rerun()
+            else:
+                st.caption("No chat history saved yet.")
         else:
-            st.caption("No chat history saved yet.")
-    else:
-        st.info("Please log in to save chat history.")
+            st.info("Please log in to save chat history.")
+
+    with tab_games:
+        st.markdown('<span class="kai-pixel-title">GAMES</span>', unsafe_allow_html=True)
+
+        if st.button("Geometry Dash (3 Levels)", key="sidebar_game_gd", use_container_width=True):
+            st.session_state.gd_game_open = True
+            st.session_state.gorilla_game_open = False
+            st.rerun()
+
+        if st.button("Gorilla Capper", key="sidebar_game_gorilla", use_container_width=True):
+            st.session_state.gorilla_game_open = True
+            st.session_state.gd_game_open = False
+            st.rerun()
+
+        if st.session_state.gd_game_open or st.session_state.gorilla_game_open:
+            if st.button("✕ Close Game", key="sidebar_game_close", use_container_width=True):
+                st.session_state.gd_game_open = False
+                st.session_state.gorilla_game_open = False
+                st.rerun()
 
 # -----------------------------------------------------------------------------
 # 7. SECRET CODE PANEL (NO HINTS OR CODE SPOILERS)
@@ -1782,6 +1851,11 @@ try:
 
     if st.session_state.easter_egg_unlocked:
         render_secret_code_panel()
+    else:
+        if st.session_state.gd_game_open:
+            render_geometry_dash_game()
+        if st.session_state.gorilla_game_open:
+            render_gorilla_capper_game()
 
     if not st.session_state.messages:
         greeting_subtext = (
