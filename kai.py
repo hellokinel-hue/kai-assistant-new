@@ -8,6 +8,7 @@ import os
 import uuid
 import html
 import io
+import base64
 import random
 import requests
 import smtplib
@@ -18,6 +19,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from PIL import Image, ImageDraw, ImageFont
 from google import genai
+from google.genai import types
 
 # -----------------------------------------------------------------------------
 # 1. DATABASE SETUP & SECURITY
@@ -265,6 +267,17 @@ def save_message(email, role, content, session_id):
 # -----------------------------------------------------------------------------
 st.set_page_config(page_title="KAI", page_icon="K", layout="centered", initial_sidebar_state="expanded")
 
+DRAW_TOPICS = [
+    "cat", "pizza", "rocket", "tree", "sun", "umbrella", "car", "house",
+    "guitar", "fish", "crown", "ice cream", "bicycle", "glasses", "backpack",
+    "cactus", "airplane", "sword", "diamond", "banana", "clock", "robot",
+    "campfire", "sailboat", "donut", "butterfly", "key", "mountain", "snowman", "chair"
+]
+
+def pick_random_draw_topic(exclude=None):
+    pool = [t for t in DRAW_TOPICS if t != exclude] or DRAW_TOPICS
+    return random.choice(pool)
+
 if "logged_in_user" not in st.session_state: st.session_state.logged_in_user = None
 if "messages" not in st.session_state: st.session_state.messages = []
 if "current_session_id" not in st.session_state: st.session_state.current_session_id = str(uuid.uuid4())
@@ -273,9 +286,22 @@ if "easter_egg_unlocked" not in st.session_state: st.session_state.easter_egg_un
 if "gravity_mode_active" not in st.session_state: st.session_state.gravity_mode_active = False
 if "banana_persistent_active" not in st.session_state: st.session_state.banana_persistent_active = False
 if "volcano_persistent_active" not in st.session_state: st.session_state.volcano_persistent_active = False
+if "draw_game_open" not in st.session_state: st.session_state.draw_game_open = False
+if "draw_topic" not in st.session_state: st.session_state.draw_topic = pick_random_draw_topic()
+if "draw_attempts" not in st.session_state: st.session_state.draw_attempts = 0
+if "draw_last_guess" not in st.session_state: st.session_state.draw_last_guess = ""
+if "draw_matched" not in st.session_state: st.session_state.draw_matched = False
 if "gd_game_open" not in st.session_state: st.session_state.gd_game_open = False
 if "gorilla_game_open" not in st.session_state: st.session_state.gorilla_game_open = False
 if "easter_egg_status" not in st.session_state: st.session_state.easter_egg_status = ""
+
+def reset_draw_round(exclude_current=True):
+    st.session_state.draw_topic = pick_random_draw_topic(
+        st.session_state.draw_topic if exclude_current else None
+    )
+    st.session_state.draw_attempts = 0
+    st.session_state.draw_last_guess = ""
+    st.session_state.draw_matched = False
 
 def apply_easter_egg_code(raw_code):
     code = (raw_code or "").strip().lower()
@@ -296,11 +322,13 @@ def apply_easter_egg_code(raw_code):
     if code == "subtocakekinggd":
         st.session_state.gd_game_open = True
         st.session_state.gorilla_game_open = False
+        st.session_state.draw_game_open = False
         st.session_state.easter_egg_status = ""
         return True
     if code == "gorrilacapper":
         st.session_state.gorilla_game_open = True
         st.session_state.gd_game_open = False
+        st.session_state.draw_game_open = False
         st.session_state.easter_egg_status = ""
         return True
     if code == "lock":
@@ -1097,6 +1125,216 @@ def sync_persistent_overlays():
         render_volcano_burn_overlay()
 
 # -----------------------------------------------------------------------------
+# 4.68 AI DRAWING MATCH GAME (FIRST GAME IN GAMES TAB)
+# -----------------------------------------------------------------------------
+def guess_drawing_with_ai(image_bytes: bytes, target_topic: str) -> tuple[str, bool]:
+    gemini_api_key = st.secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    if not gemini_api_key:
+        return "no api key", False
+
+    client = genai.Client(api_key=gemini_api_key)
+    prompt = (
+        "Look at this user sketch and guess the single main object or topic in 1-3 lowercase words. "
+        "Reply with ONLY the guess and no punctuation."
+    )
+    models = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    guess = ""
+    for model_name in models:
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=[
+                    types.Part.from_bytes(data=image_bytes, mime_type="image/png"),
+                    prompt,
+                ],
+            )
+            if resp and resp.text:
+                guess = re.sub(r"[^a-z0-9\s]", "", resp.text.strip().lower()).strip()
+                if guess:
+                    break
+        except Exception:
+            continue
+
+    if not guess:
+        return "unknown", False
+
+    target_norm = re.sub(r"[^a-z0-9\s]", "", target_topic.strip().lower()).strip()
+    matched = (guess == target_norm) or (target_norm in guess.split())
+    return guess, matched
+
+def render_drawing_game():
+    topic = st.session_state.draw_topic
+    matched = st.session_state.draw_matched
+
+    st.markdown(
+        f"""
+        <div style="background:#141720;border:1px solid #334155;border-radius:14px;padding:14px;margin-bottom:1rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <div>
+                    <div style="font-size:0.8rem;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Random Topic</div>
+                    <div style="font-size:1.5rem;font-weight:700;color:#38bdf8;">{html.escape(topic.upper())}</div>
+                </div>
+                <div style="text-align:right;font-size:0.9rem;color:#e2e8f0;">
+                    <div>Attempts: <strong>{st.session_state.draw_attempts}</strong></div>
+                    <div>Last AI Guess: <strong>{html.escape(st.session_state.draw_last_guess or "—")}</strong></div>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if matched:
+        st.success(f"Matched! KAI guessed **{st.session_state.draw_last_guess}**.")
+        if st.button("🎲 Next Random Topic", key="draw_next_topic_btn", type="primary", use_container_width=True):
+            reset_draw_round(exclude_current=True)
+            st.rerun()
+        return
+
+    components.html(
+        """
+        <div style="background:#11131a;border:1px solid #2d3343;border-radius:12px;padding:10px;color:#fff;font-family:sans-serif;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <input id="dg-color" type="color" value="#ffffff" style="width:34px;height:30px;border:none;background:none;cursor:pointer;">
+                    <input id="dg-size" type="range" min="2" max="24" value="7" style="width:90px;">
+                    <button id="dg-undo" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #374151;background:#1f2937;color:#fff;cursor:pointer;">Undo</button>
+                    <button id="dg-clear" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #374151;background:#1f2937;color:#fff;cursor:pointer;">Clear</button>
+                </div>
+                <button id="dg-send" type="button" style="padding:6px 14px;border-radius:8px;border:none;background:#3b82f6;color:#fff;font-weight:700;cursor:pointer;">Ask KAI to Guess</button>
+            </div>
+            <canvas id="dg-canvas" width="660" height="290" style="width:100%;height:290px;display:block;border-radius:8px;background:#0b0d12;touch-action:none;cursor:crosshair;"></canvas>
+            <textarea id="dg-data" style="display:none;"></textarea>
+        </div>
+        <script>
+        (function() {
+            const canvas = document.getElementById("dg-canvas");
+            const ctx = canvas.getContext("2d");
+            const colorInput = document.getElementById("dg-color");
+            const sizeInput = document.getElementById("dg-size");
+            const undoBtn = document.getElementById("dg-undo");
+            const clearBtn = document.getElementById("dg-clear");
+            const sendBtn = document.getElementById("dg-send");
+
+            ctx.fillStyle = "#0b0d12";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const history = [];
+            function saveSnapshot() {
+                if (history.length > 25) history.shift();
+                history.push(canvas.toDataURL("image/png"));
+            }
+            saveSnapshot();
+
+            let drawing = false;
+            let lastX = 0, lastY = 0;
+
+            function pos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                return {
+                    x: (e.clientX - rect.left) * scaleX,
+                    y: (e.clientY - rect.top) * scaleY
+                };
+            }
+
+            canvas.addEventListener("pointerdown", (e) => {
+                drawing = true;
+                const p = pos(e);
+                lastX = p.x; lastY = p.y;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Number(sizeInput.value) / 2, 0, Math.PI * 2);
+                ctx.fillStyle = colorInput.value;
+                ctx.fill();
+            });
+
+            canvas.addEventListener("pointermove", (e) => {
+                if (!drawing) return;
+                const p = pos(e);
+                ctx.beginPath();
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(p.x, p.y);
+                ctx.strokeStyle = colorInput.value;
+                ctx.lineWidth = Number(sizeInput.value);
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.stroke();
+                lastX = p.x; lastY = p.y;
+            });
+
+            function endStroke() {
+                if (!drawing) return;
+                drawing = false;
+                saveSnapshot();
+            }
+            window.addEventListener("pointerup", endStroke);
+
+            undoBtn.addEventListener("click", () => {
+                if (history.length <= 1) return;
+                history.pop();
+                const img = new Image();
+                img.onload = () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0);
+                };
+                img.src = history[history.length - 1];
+            });
+
+            clearBtn.addEventListener("click", () => {
+                ctx.fillStyle = "#0b0d12";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                saveSnapshot();
+            });
+
+            sendBtn.addEventListener("click", () => {
+                const dataUrl = canvas.toDataURL("image/png");
+                const parentDoc = window.parent.document;
+                const inputs = Array.from(parentDoc.querySelectorAll("textarea, input[type='text']"));
+                const target = inputs.find(el => el.getAttribute("aria-label") === "kai_draw_payload");
+                if (target) {
+                    const nativeSetter = Object.getOwnPropertyDescriptor(window.parent.HTMLTextAreaElement.prototype, "value")?.set;
+                    if (nativeSetter) nativeSetter.call(target, dataUrl);
+                    else target.value = dataUrl;
+                    target.dispatchEvent(new Event("input", { bubbles: true }));
+                    target.dispatchEvent(new Event("change", { bubbles: true }));
+                }
+                sendBtn.textContent = "Saved — Click Check Guess below";
+                sendBtn.style.background = "#16a34a";
+            });
+        })();
+        </script>
+        """,
+        height=365,
+    )
+
+    payload_b64 = st.text_area(
+        "kai_draw_payload",
+        key="kai_draw_payload_box",
+        label_visibility="collapsed",
+        height=68,
+        placeholder="Paste or send canvas data URL here, then click Check Guess...",
+    )
+
+    col_check, col_reroll = st.columns([0.7, 0.3])
+    with col_check:
+        if st.button("🤖 Check KAI Guess", key="draw_check_guess_btn", type="primary", use_container_width=True):
+            raw = (payload_b64 or "").strip()
+            if not raw.startswith("data:image/png;base64,"):
+                st.warning("Draw on the canvas and click **Ask KAI to Guess** first.")
+            else:
+                img_bytes = base64.b64decode(raw.split(",", 1)[1])
+                guess, is_match = guess_drawing_with_ai(img_bytes, topic)
+                st.session_state.draw_attempts += 1
+                st.session_state.draw_last_guess = guess
+                st.session_state.draw_matched = is_match
+                st.rerun()
+    with col_reroll:
+        if st.button("🎲 Reroll", key="draw_reroll_btn", use_container_width=True):
+            reset_draw_round(exclude_current=True)
+            st.rerun()
+
+# -----------------------------------------------------------------------------
 # 4.7 GEOMETRY DASH GAME (FIXED TIMESTEP + FAIR HITBOXES, 3 LEVELS)
 # -----------------------------------------------------------------------------
 def render_geometry_dash_game():
@@ -1737,18 +1975,16 @@ with st.sidebar:
     with tab_games:
         st.markdown('<span class="kai-pixel-title">GAMES</span>', unsafe_allow_html=True)
 
-        if st.button("Geometry Dash (3 Levels)", key="sidebar_game_gd", use_container_width=True):
-            st.session_state.gd_game_open = True
-            st.session_state.gorilla_game_open = False
-            st.rerun()
-
-        if st.button("Gorilla Capper", key="sidebar_game_gorilla", use_container_width=True):
-            st.session_state.gorilla_game_open = True
+        if st.button("🎨 KAI Draw (AI Match)", key="sidebar_game_draw", use_container_width=True, type="primary"):
+            st.session_state.draw_game_open = True
             st.session_state.gd_game_open = False
+            st.session_state.gorilla_game_open = False
+            reset_draw_round(exclude_current=True)
             st.rerun()
 
-        if st.session_state.gd_game_open or st.session_state.gorilla_game_open:
+        if st.session_state.draw_game_open or st.session_state.gd_game_open or st.session_state.gorilla_game_open:
             if st.button("✕ Close Game", key="sidebar_game_close", use_container_width=True):
+                st.session_state.draw_game_open = False
                 st.session_state.gd_game_open = False
                 st.session_state.gorilla_game_open = False
                 st.rerun()
@@ -1852,6 +2088,8 @@ try:
     if st.session_state.easter_egg_unlocked:
         render_secret_code_panel()
     else:
+        if st.session_state.draw_game_open:
+            render_drawing_game()
         if st.session_state.gd_game_open:
             render_geometry_dash_game()
         if st.session_state.gorilla_game_open:
@@ -1919,11 +2157,13 @@ try:
             st.session_state.easter_egg_unlocked = True
             st.session_state.gd_game_open = True
             st.session_state.gorilla_game_open = False
+            st.session_state.draw_game_open = False
             st.rerun()
         elif cleaned_code_trigger == "gorrilacapper":
             st.session_state.easter_egg_unlocked = True
             st.session_state.gorilla_game_open = True
             st.session_state.gd_game_open = False
+            st.session_state.draw_game_open = False
             st.rerun()
 
         api_content = prompt
