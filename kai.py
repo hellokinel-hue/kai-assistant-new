@@ -1206,14 +1206,24 @@ def render_drawing_game():
     components.html(
         """
         <div style="background:#0c1413;border:1px solid #1c3532;border-radius:12px;padding:12px;color:#ecfdf5;font-family:sans-serif;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <input id="dg-color" type="color" value="#34d399" style="width:34px;height:30px;border:none;background:none;cursor:pointer;">
-                    <input id="dg-size" type="range" min="2" max="24" value="7" style="width:100px;accent-color:#14b8a6;">
-                    <button id="dg-undo" type="button" style="padding:6px 12px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;">Undo</button>
-                    <button id="dg-clear" type="button" style="padding:6px 12px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;">Clear</button>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="dg-swatch" data-color="#ffffff" style="width:22px;height:22px;border-radius:50%;border:2px solid #5eead4;background:#ffffff;cursor:pointer;"></button>
+                    <button type="button" class="dg-swatch" data-color="#34d399" style="width:22px;height:22px;border-radius:50%;border:2px solid #1f3d39;background:#34d399;cursor:pointer;"></button>
+                    <button type="button" class="dg-swatch" data-color="#38bdf8" style="width:22px;height:22px;border-radius:50%;border:2px solid #1f3d39;background:#38bdf8;cursor:pointer;"></button>
+                    <button type="button" class="dg-swatch" data-color="#facc15" style="width:22px;height:22px;border-radius:50%;border:2px solid #1f3d39;background:#facc15;cursor:pointer;"></button>
+                    <button type="button" class="dg-swatch" data-color="#f87171" style="width:22px;height:22px;border-radius:50%;border:2px solid #1f3d39;background:#f87171;cursor:pointer;"></button>
+                    <button type="button" class="dg-swatch" data-color="#c084fc" style="width:22px;height:22px;border-radius:50%;border:2px solid #1f3d39;background:#c084fc;cursor:pointer;"></button>
+                    <button type="button" class="dg-swatch" data-color="#fb923c" style="width:22px;height:22px;border-radius:50%;border:2px solid #1f3d39;background:#fb923c;cursor:pointer;"></button>
+                    <input id="dg-color" type="color" value="#34d399" title="Custom color" style="width:28px;height:24px;border:none;background:none;cursor:pointer;padding:0;">
+                    <button id="dg-eraser" type="button" style="padding:4px 9px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;font-size:12px;">Eraser</button>
+                    <input id="dg-size" type="range" min="2" max="28" value="7" style="width:82px;accent-color:#14b8a6;">
                 </div>
-                <button id="dg-send" type="button" style="padding:6px 16px;border-radius:8px;border:none;background:#0d9488;color:#ffffff;font-weight:700;cursor:pointer;">Save Sketch</button>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <button id="dg-undo" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;font-size:12px;">Undo</button>
+                    <button id="dg-clear" type="button" style="padding:5px 10px;border-radius:7px;border:1px solid #244742;background:#132624;color:#ccfbf1;cursor:pointer;font-size:12px;">Clear</button>
+                    <button id="dg-send" type="button" style="padding:5px 12px;border-radius:7px;border:none;background:#0d9488;color:#ffffff;font-weight:700;cursor:pointer;font-size:12px;">Save Sketch</button>
+                </div>
             </div>
             <canvas id="dg-canvas" width="700" height="420" style="width:100%;height:420px;display:block;border-radius:8px;background:#080e0d;touch-action:none;cursor:crosshair;"></canvas>
         </div>
@@ -1223,11 +1233,33 @@ def render_drawing_game():
             const ctx = canvas.getContext("2d");
             const colorInput = document.getElementById("dg-color");
             const sizeInput = document.getElementById("dg-size");
+            const eraserBtn = document.getElementById("dg-eraser");
             const undoBtn = document.getElementById("dg-undo");
             const clearBtn = document.getElementById("dg-clear");
             const sendBtn = document.getElementById("dg-send");
+            const swatches = Array.from(document.querySelectorAll(".dg-swatch"));
 
-            ctx.fillStyle = "#080e0d";
+            const BG = "#080e0d";
+            let currentColor = "#34d399";
+
+            function setActiveColor(hex, isEraser = false) {
+                currentColor = hex;
+                if (!isEraser) colorInput.value = hex;
+                swatches.forEach(s => {
+                    s.style.borderColor = (!isEraser && s.dataset.color === hex) ? "#5eead4" : "#1f3d39";
+                });
+                eraserBtn.style.borderColor = isEraser ? "#5eead4" : "#244742";
+                eraserBtn.style.background = isEraser ? "#0d9488" : "#132624";
+            }
+
+            swatches.forEach(s => {
+                s.addEventListener("click", () => setActiveColor(s.dataset.color, false));
+            });
+            colorInput.addEventListener("input", () => setActiveColor(colorInput.value, false));
+            eraserBtn.addEventListener("click", () => setActiveColor(BG, true));
+            setActiveColor("#34d399", false);
+
+            ctx.fillStyle = BG;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             const history = [];
@@ -1236,6 +1268,28 @@ def render_drawing_game():
                 history.push(canvas.toDataURL("image/png"));
             }
             saveSnapshot();
+
+            function syncToStreamlit() {
+                const dataUrl = canvas.toDataURL("image/png");
+                const parentDoc = window.parent.document;
+                const target = parentDoc.querySelector("textarea[aria-label='kai_draw_payload']");
+                if (!target) return false;
+
+                const lastValue = target.value;
+                const nativeSetter = Object.getOwnPropertyDescriptor(
+                    window.parent.HTMLTextAreaElement.prototype,
+                    "value"
+                ).set;
+                nativeSetter.call(target, dataUrl);
+
+                if (target._valueTracker) {
+                    target._valueTracker.setValue(lastValue);
+                }
+                target.dispatchEvent(new Event("input", { bubbles: true }));
+                target.dispatchEvent(new Event("change", { bubbles: true }));
+                target.blur();
+                return true;
+            }
 
             let drawing = false;
             let lastX = 0, lastY = 0;
@@ -1254,7 +1308,7 @@ def render_drawing_game():
                 lastX = p.x; lastY = p.y;
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, Number(sizeInput.value) / 2, 0, Math.PI * 2);
-                ctx.fillStyle = colorInput.value;
+                ctx.fillStyle = currentColor;
                 ctx.fill();
             });
 
@@ -1264,7 +1318,7 @@ def render_drawing_game():
                 ctx.beginPath();
                 ctx.moveTo(lastX, lastY);
                 ctx.lineTo(p.x, p.y);
-                ctx.strokeStyle = colorInput.value;
+                ctx.strokeStyle = currentColor;
                 ctx.lineWidth = Number(sizeInput.value);
                 ctx.lineCap = "round";
                 ctx.lineJoin = "round";
@@ -1276,6 +1330,7 @@ def render_drawing_game():
                 if (!drawing) return;
                 drawing = false;
                 saveSnapshot();
+                syncToStreamlit();
             });
 
             undoBtn.addEventListener("click", () => {
@@ -1285,30 +1340,26 @@ def render_drawing_game():
                 img.onload = () => {
                     ctx.clearRect(0, 0, canvas.width, canvas.height);
                     ctx.drawImage(img, 0, 0);
+                    syncToStreamlit();
                 };
                 img.src = history[history.length - 1];
             });
 
             clearBtn.addEventListener("click", () => {
-                ctx.fillStyle = "#080e0d";
+                ctx.fillStyle = BG;
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 saveSnapshot();
+                syncToStreamlit();
             });
 
             sendBtn.addEventListener("click", () => {
-                const dataUrl = canvas.toDataURL("image/png");
-                const parentDoc = window.parent.document;
-                const inputs = Array.from(parentDoc.querySelectorAll("textarea, input[type='text']"));
-                const target = inputs.find(el => el.getAttribute("aria-label") === "kai_draw_payload");
-                if (target) {
-                    const nativeSetter = Object.getOwnPropertyDescriptor(window.parent.HTMLTextAreaElement.prototype, "value")?.set;
-                    if (nativeSetter) nativeSetter.call(target, dataUrl);
-                    else target.value = dataUrl;
-                    target.dispatchEvent(new Event("input", { bubbles: true }));
-                    target.dispatchEvent(new Event("change", { bubbles: true }));
-                }
-                sendBtn.textContent = "Saved";
-                sendBtn.style.background = "#10b981";
+                const ok = syncToStreamlit();
+                sendBtn.textContent = ok ? "Saved ✓" : "Retry Save";
+                sendBtn.style.background = ok ? "#10b981" : "#dc2626";
+                setTimeout(() => {
+                    sendBtn.textContent = "Save Sketch";
+                    sendBtn.style.background = "#0d9488";
+                }, 1400);
             });
         })();
         </script>
@@ -1326,7 +1377,7 @@ def render_drawing_game():
     if st.button("Check if Correct", key="draw_check_guess_btn", type="primary", use_container_width=True):
         raw = (payload_b64 or "").strip()
         if not raw.startswith("data:image/png;base64,"):
-            st.warning("Draw something and click **Save Sketch** first.")
+            st.warning("Draw something on the canvas first.")
         else:
             img_bytes = base64.b64decode(raw.split(",", 1)[1])
             guess, is_match = guess_drawing_with_ai(img_bytes, topic)
