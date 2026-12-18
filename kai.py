@@ -1277,6 +1277,23 @@ def render_drawing_game():
                 );
             }
 
+            function commitValueToStreamlit(target, value) {
+                const lastValue = target.value;
+                const proto = window.parent.HTMLTextAreaElement.prototype;
+                const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+                target.focus({ preventScroll: true });
+                if (nativeSetter) nativeSetter.call(target, value);
+                else target.value = value;
+
+                if (target._valueTracker) {
+                    target._valueTracker.setValue(lastValue);
+                }
+                target.dispatchEvent(new Event("input", { bubbles: true }));
+                target.dispatchEvent(new Event("change", { bubbles: true }));
+                target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, bubbles: true }));
+                target.blur();
+            }
+
             function syncToStreamlit(force = false) {
                 if (!dirty && !force) return false;
                 const dataUrl = canvas.toDataURL("image/png");
@@ -1289,18 +1306,7 @@ def render_drawing_game():
                     return false;
                 }
 
-                const lastValue = target.value;
-                const proto = window.parent.HTMLTextAreaElement.prototype;
-                const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-                if (nativeSetter) nativeSetter.call(target, dataUrl);
-                else target.value = dataUrl;
-
-                if (target._valueTracker) {
-                    target._valueTracker.setValue(lastValue);
-                }
-                target.dispatchEvent(new Event("input", { bubbles: true }));
-                target.dispatchEvent(new Event("change", { bubbles: true }));
-
+                commitValueToStreamlit(target, dataUrl);
                 lastSyncedUrl = dataUrl;
                 const ok = (target.value || "").startsWith("data:image/png;base64,");
                 syncState.textContent = ok ? "Live ✓" : "Scanning";
@@ -1371,18 +1377,20 @@ def render_drawing_game():
                 saveSnapshot();
                 const target = findPayloadTextarea();
                 if (target) {
-                    const lastValue = target.value;
-                    const proto = window.parent.HTMLTextAreaElement.prototype;
-                    const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-                    if (nativeSetter) nativeSetter.call(target, "");
-                    else target.value = "";
-                    if (target._valueTracker) target._valueTracker.setValue(lastValue);
-                    target.dispatchEvent(new Event("input", { bubbles: true }));
-                    target.dispatchEvent(new Event("change", { bubbles: true }));
+                    commitValueToStreamlit(target, "");
                 }
                 syncState.textContent = "Live scan";
                 syncState.style.color = "#5eead4";
             });
+
+            const parentDoc = window.parent.document;
+            function onParentPointerDown(e) {
+                const btn = e.target && e.target.closest ? e.target.closest(".st-key-draw_check_guess_btn button") : null;
+                if (btn && dirty) {
+                    syncToStreamlit(true);
+                }
+            }
+            parentDoc.addEventListener("pointerdown", onParentPointerDown, true);
 
             const liveScanTimer = setInterval(() => {
                 if (!drawing && dirty) {
@@ -1390,7 +1398,10 @@ def render_drawing_game():
                 }
             }, 600);
 
-            window.addEventListener("beforeunload", () => clearInterval(liveScanTimer));
+            window.addEventListener("beforeunload", () => {
+                clearInterval(liveScanTimer);
+                parentDoc.removeEventListener("pointerdown", onParentPointerDown, true);
+            });
         })();
         </script>
         """,
